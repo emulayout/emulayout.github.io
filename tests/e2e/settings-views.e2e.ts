@@ -159,3 +159,92 @@ test('selectively exports and replaces custom views from pasted backup text', as
 	await expect(page.getByRole('tab', { name: 'New one' })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Added from file' })).toBeVisible();
 });
+
+test('keeps dark background before layout.css loads on reload without flashing white', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.addInitScript(() => {
+		localStorage.setItem('theme', 'dark');
+	});
+
+	let markCssRequested!: () => void;
+	const cssRequested = new Promise<void>((resolve) => {
+		markCssRequested = resolve;
+	});
+	let releaseCss!: () => void;
+	const cssBlocked = new Promise<void>((resolve) => {
+		releaseCss = resolve;
+	});
+
+	await page.route('**/layout.css*', async (route) => {
+		markCssRequested();
+		await cssBlocked;
+		await route.continue();
+	});
+
+	try {
+		await page.goto('/?stats=0&testArea=0&likes=0&newIndicator=0', {
+			waitUntil: 'domcontentloaded'
+		});
+		await cssRequested;
+
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					requestAnimationFrame(() =>
+						requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+					);
+				})
+		);
+
+		const preCssState = await page.evaluate(() => ({
+			hasDark: document.documentElement.classList.contains('dark'),
+			hasThemeLoaded: document.documentElement.classList.contains('theme-loaded'),
+			htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+			bodyBg: getComputedStyle(document.body).backgroundColor
+		}));
+
+		expect(preCssState).toEqual({
+			hasDark: true,
+			hasThemeLoaded: false,
+			htmlBg: 'rgb(16, 15, 13)',
+			bodyBg: 'rgb(16, 15, 13)'
+		});
+	} finally {
+		releaseCss();
+	}
+
+	const themeButton = page.getByRole('button', { name: 'Theme: dark. Switch to system mode' });
+	await expect(themeButton).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(() => ({
+				hasDark: document.documentElement.classList.contains('dark'),
+				hasThemeLoaded: document.documentElement.classList.contains('theme-loaded'),
+				htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+				bodyBg: getComputedStyle(document.body).backgroundColor
+			}))
+		)
+		.toEqual({
+			hasDark: true,
+			hasThemeLoaded: true,
+			htmlBg: 'rgb(16, 15, 13)',
+			bodyBg: 'rgb(16, 15, 13)'
+		});
+
+	await themeButton.click();
+	await expect
+		.poll(() =>
+			page.evaluate(() => ({
+				hasDark: document.documentElement.classList.contains('dark'),
+				htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+				bodyBg: getComputedStyle(document.body).backgroundColor
+			}))
+		)
+		.toEqual({
+			hasDark: false,
+			htmlBg: 'rgb(244, 244, 244)',
+			bodyBg: 'rgb(244, 244, 244)'
+		});
+});

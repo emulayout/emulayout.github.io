@@ -8,6 +8,8 @@
 
 html {
 	scrollbar-gutter: stable;
+	background-color: var(--bg-primary);
+	color-scheme: light;
 }
 
 @media (min-width: 768px) {
@@ -79,6 +81,7 @@ html {
 }
 
 .dark {
+	color-scheme: dark;
 	--bg-primary: #100f0d;
 	--bg-secondary: #2a2724;
 	--text-primary: #faf8f5;
@@ -134,9 +137,20 @@ body {
 	font-family: var(--font-sans);
 	background-color: var(--bg-primary);
 	color: var(--text-primary);
+}
+
+html.theme-loaded,
+html.theme-loaded body {
 	transition:
 		background-color 0.3s ease,
 		color 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.theme-loaded,
+	html.theme-loaded body {
+		transition: none;
+	}
 }
 
 input::placeholder,

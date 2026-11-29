@@ -22,30 +22,20 @@
 			})();
 		</script>
 		<style>
-			/* Set background-color immediately based on dark class to prevent flash */
-			html:not(.dark) body:not(.theme-loaded) {
-				background-color: #f4f4f4 !important;
+			/* Set root background and color-scheme immediately to prevent a white flash before layout.css loads */
+			:where(html, body) {
+				background-color: #f4f4f4;
 			}
-			html.dark body:not(.theme-loaded) {
-				background-color: #100f0d !important;
+			:where(html) {
+				color-scheme: light;
 			}
-			/* Prevent background-color transition on initial load */
-			body:not(.theme-loaded) {
-				transition: none !important;
+			:where(html.dark, html.dark body) {
+				background-color: #100f0d;
+			}
+			:where(html.dark) {
+				color-scheme: dark;
 			}
 		</style>
-		<script>
-			// Enable transitions after initial render
-			// Use requestAnimationFrame for modern, performant timing
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					// Double RAF ensures CSS has been applied
-					if (document.body) {
-						document.body.classList.add('theme-loaded');
-					}
-				});
-			});
-		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link

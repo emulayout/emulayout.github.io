@@ -22,8 +22,23 @@
 
 	type ThemeMode = 'system' | 'light' | 'dark';
 
-	let themeMode: ThemeMode = $state('system');
-	let systemPrefersDark = $state(false);
+	function readInitialThemeMode(): ThemeMode {
+		if (typeof window === 'undefined') return 'system';
+		try {
+			const stored = localStorage.getItem('theme');
+			return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+		} catch {
+			return 'system';
+		}
+	}
+
+	function readSystemPrefersDark(): boolean {
+		if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+		return window.matchMedia('(prefers-color-scheme: dark)').matches;
+	}
+
+	let themeMode: ThemeMode = $state(readInitialThemeMode());
+	let systemPrefersDark = $state(readSystemPrefersDark());
 	let showQuickFind = $state(false);
 	let showCompareModal = $state(false);
 	/** How to seed the compare modal on the next open/session bump. */
@@ -55,13 +70,7 @@
 		uiPrefs.hydrate();
 		keyboardInputStore.hydrate();
 
-		let stored: string | null = null;
-		try {
-			stored = localStorage.getItem('theme');
-		} catch {
-			// Ignore storage restrictions.
-		}
-		themeMode = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+		themeMode = readInitialThemeMode();
 
 		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 		systemPrefersDark = mediaQuery.matches;
@@ -71,7 +80,20 @@
 		};
 
 		mediaQuery.addEventListener('change', handleChange);
-		return () => mediaQuery.removeEventListener('change', handleChange);
+
+		let raf1 = 0;
+		let raf2 = 0;
+		raf1 = requestAnimationFrame(() => {
+			raf2 = requestAnimationFrame(() => {
+				document.documentElement.classList.add('theme-loaded');
+			});
+		});
+
+		return () => {
+			cancelAnimationFrame(raf1);
+			cancelAnimationFrame(raf2);
+			mediaQuery.removeEventListener('change', handleChange);
+		};
 	});
 
 	// Keep API-backed stats aligned with the persisted corpus on every route,
