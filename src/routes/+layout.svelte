@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import { dev } from '$app/environment';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -210,6 +211,45 @@
 	);
 
 	const hintsButtonLabel = $derived(uiPrefs.hintsEnabled ? 'Hide help hints' : 'Show help hints');
+
+	type DevSyncState = 'idle' | 'syncing' | 'error';
+
+	let devSyncState = $state<DevSyncState>('idle');
+	let devSyncError = $state('');
+
+	const devSyncButtonLabel = $derived(
+		devSyncState === 'syncing'
+			? 'Syncing AKL data…'
+			: devSyncState === 'error'
+				? `AKL sync failed: ${devSyncError}. Click to retry`
+				: 'Sync AKL data (dev)'
+	);
+
+	async function triggerDevSync() {
+		if (!dev || devSyncState === 'syncing') return;
+		devSyncState = 'syncing';
+		devSyncError = '';
+		try {
+			const response = await fetch('/__dev/sync-akl', { method: 'POST' });
+			const payload = (await response.json().catch(() => null)) as {
+				ok?: boolean;
+				error?: string;
+			} | null;
+			if (response.ok && payload?.ok) {
+				window.location.reload();
+				return;
+			}
+			const message = payload?.error?.trim() || `Sync request failed (${response.status}).`;
+			console.error('[dev-sync]', message);
+			devSyncError = message;
+			devSyncState = 'error';
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'Network error.';
+			console.error('[dev-sync]', error);
+			devSyncError = message;
+			devSyncState = 'error';
+		}
+	}
 </script>
 
 <div class="app-shell" class:app-shell--document-scroll={usesDocumentScroll}>
@@ -264,6 +304,35 @@
 					<kbd class="app-header-search-shortcut" aria-hidden="true">⌘/Ctrl K</kbd>
 				</button>
 				<span class="app-header-actions-divider" aria-hidden="true"></span>
+				{#if dev}
+					<button
+						type="button"
+						onclick={triggerDevSync}
+						class="app-header-icon"
+						class:app-header-icon--on={devSyncState === 'syncing'}
+						class:app-header-icon--error={devSyncState === 'error'}
+						disabled={devSyncState === 'syncing'}
+						aria-busy={devSyncState === 'syncing'}
+						aria-label={devSyncButtonLabel}
+						title={devSyncButtonLabel}
+					>
+						<svg
+							class:app-header-sync-spin={devSyncState === 'syncing'}
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+							<path d="M3 3v5h5" />
+							<path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+							<path d="M16 16h5v5" />
+						</svg>
+					</button>
+				{/if}
 				<button
 					type="button"
 					onclick={() => uiPrefs.toggleHints()}
@@ -537,6 +606,36 @@
 	.app-header-icon--on:hover {
 		color: var(--accent);
 		background-color: color-mix(in srgb, var(--accent) 22%, var(--app-bar-bg));
+	}
+
+	.app-header-icon:disabled {
+		cursor: progress;
+	}
+
+	.app-header-icon--error {
+		color: var(--danger);
+		background-color: color-mix(in srgb, var(--danger) 16%, var(--app-bar-bg));
+	}
+
+	.app-header-icon--error:hover {
+		color: var(--danger);
+		background-color: color-mix(in srgb, var(--danger) 24%, var(--app-bar-bg));
+	}
+
+	.app-header-sync-spin {
+		animation: app-header-spin 0.9s linear infinite;
+	}
+
+	@keyframes app-header-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.app-header-sync-spin {
+			animation: none;
+		}
 	}
 
 	.app-header-icon--theme .app-header-theme-icon {

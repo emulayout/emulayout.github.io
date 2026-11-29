@@ -248,3 +248,73 @@ test('keeps dark background before layout.css loads on reload without flashing w
 			bodyBg: 'rgb(244, 244, 244)'
 		});
 });
+
+test('shows dev AKL sync button left of help, surfaces errors, and reloads on success', async ({
+	page
+}) => {
+	let attempt = 0;
+	let markFirstRequestSeen!: () => void;
+	const firstRequestSeen = new Promise<void>((resolve) => {
+		markFirstRequestSeen = resolve;
+	});
+	let releaseFirstRequest!: () => void;
+	const firstRequestBlocked = new Promise<void>((resolve) => {
+		releaseFirstRequest = resolve;
+	});
+
+	await page.route('**/__dev/sync-akl', async (route) => {
+		expect(route.request().method()).toBe('POST');
+		attempt += 1;
+		if (attempt === 1) {
+			markFirstRequestSeen();
+			await firstRequestBlocked;
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ ok: false, error: 'Network error' })
+			});
+			return;
+		}
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ ok: true })
+		});
+	});
+
+	await page.goto('/?stats=0&testArea=0&likes=0&newIndicator=0');
+
+	const actions = page.locator('.app-header-actions');
+	const syncButton = actions.getByRole('button', { name: 'Sync AKL data (dev)' });
+	const helpButton = actions.getByRole('button', { name: /help hints/i });
+	await expect(syncButton).toBeVisible();
+	await expect(helpButton).toBeVisible();
+
+	const buttonOrder = await actions
+		.locator('button, a')
+		.evaluateAll((elements) => elements.map((el) => el.getAttribute('aria-label')));
+	const syncIndex = buttonOrder.indexOf('Sync AKL data (dev)');
+	const helpIndex = buttonOrder.findIndex((label) => label !== null && /help hints/i.test(label));
+	expect(syncIndex).toBeGreaterThan(-1);
+	expect(helpIndex).toBe(syncIndex + 1);
+
+	try {
+		await syncButton.click();
+		await firstRequestSeen;
+
+		const syncingButton = actions.getByRole('button', { name: 'Syncing AKL data…' });
+		await expect(syncingButton).toBeDisabled();
+		await expect(syncingButton).toHaveAttribute('aria-busy', 'true');
+	} finally {
+		releaseFirstRequest();
+	}
+
+	const retryButton = actions.getByRole('button', {
+		name: 'AKL sync failed: Network error. Click to retry'
+	});
+	await expect(retryButton).toBeEnabled();
+
+	await Promise.all([page.waitForEvent('load'), retryButton.click()]);
+	await expect(actions.getByRole('button', { name: 'Sync AKL data (dev)' })).toBeVisible();
+	expect(attempt).toBe(2);
+});
