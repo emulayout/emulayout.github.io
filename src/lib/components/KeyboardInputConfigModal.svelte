@@ -291,7 +291,7 @@
 		flex-direction: column;
 		gap: 1.5rem;
 		overflow-y: auto;
-		padding: 1.25rem;
+		padding: 0.75rem 1.5rem 1.25rem;
 	}
 
 	.keyboard-input-config-fields {
@@ -379,8 +379,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 1rem 1.25rem;
-		border-top: 1px solid var(--border);
+		padding: 0.5rem 1.5rem 1.25rem;
 	}
 
 	.keyboard-input-config-actions__primary {

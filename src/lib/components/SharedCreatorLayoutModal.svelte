@@ -143,7 +143,7 @@
 		flex-direction: column;
 		gap: 1rem;
 		min-height: 0;
-		padding: 1rem 1.25rem;
+		padding: 0.75rem 1.5rem 1rem;
 		overflow-y: auto;
 	}
 
@@ -212,8 +212,7 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: 0.5rem;
-		padding: 1rem 1.25rem;
-		border-top: 1px solid var(--border);
+		padding: 0.5rem 1.5rem 1.25rem;
 	}
 
 	.shared-creator-layout-button {

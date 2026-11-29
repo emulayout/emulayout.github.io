@@ -207,7 +207,10 @@
 >
 	<ModalHeader titleId="typing-practice-lesson-title" title="Practice lesson" {onClose} />
 
-	<div class="lesson-tabs shrink-0 border-b px-5" style="border-color: var(--border);">
+	<div
+		class="lesson-tabs mx-6 shrink-0 border-b"
+		style="border-color: color-mix(in srgb, var(--border) 65%, transparent);"
+	>
 		<Tabs
 			value={activeTab}
 			onChange={(value) => (activeTab = value)}
@@ -219,7 +222,7 @@
 		/>
 	</div>
 	<form onsubmit={submit} class="flex min-h-0 flex-col">
-		<div class="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
+		<div class="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-4">
 			{#each tabOptions as option (option.value)}
 				<div
 					id={option.controls}
@@ -442,10 +445,7 @@
 			{/each}
 		</div>
 
-		<div
-			class="flex shrink-0 items-center justify-between gap-2 border-t px-5 py-4"
-			style="border-color: var(--border);"
-		>
+		<div class="flex shrink-0 items-center justify-between gap-2 px-6 pt-2 pb-5">
 			<button
 				type="button"
 				class="filter-reset-button typing-practice-lesson-button"
@@ -503,7 +503,8 @@
 	}
 	.lesson-tabs :global(.lesson-tab) {
 		flex: 1;
-		padding: 0.75rem 0.25rem;
+		margin-bottom: -1px;
+		padding: 0.5rem 0.25rem 0.625rem;
 		border-bottom: 2px solid transparent;
 		color: var(--text-secondary);
 		font-size: 0.875rem;

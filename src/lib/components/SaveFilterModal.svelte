@@ -51,7 +51,7 @@
 <ModalShell {open} {onClose} labelledBy="save-filter-title" panelClass="max-w-md">
 	<ModalHeader titleId="save-filter-title" {title} {onClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm" style="color: var(--text-secondary);">Name</span>
 			<input
@@ -79,10 +79,7 @@
 		{/if}
 	</div>
 
-	<div
-		class="flex items-center justify-end gap-2 border-t px-5 py-4"
-		style="border-color: var(--border);"
-	>
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		<button type="button" class="filter-reset-button save-filter-modal-button" onclick={onClose}>
 			Cancel
 		</button>

@@ -13,14 +13,9 @@
 </script>
 
 <ModalShell {open} {onClose} labelledBy="discard-creator-changes-title" panelClass="max-w-md">
-	<ModalHeader
-		titleId="discard-creator-changes-title"
-		title="Discard changes?"
-		{onClose}
-		divider={false}
-	/>
+	<ModalHeader titleId="discard-creator-changes-title" title="Discard changes?" {onClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
 			Discard unsaved changes to
 			<span style="color: var(--text-primary); font-weight: 600;">{layoutName}</span>? This cannot
@@ -28,7 +23,7 @@
 		</p>
 	</div>
 
-	<div class="flex items-center justify-end gap-2 px-5 pb-4">
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		<button type="button" class="filter-reset-button discard-creator-button" onclick={onClose}>
 			Cancel
 		</button>

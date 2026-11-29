@@ -14,14 +14,9 @@
 </script>
 
 <ModalShell {open} {onClose} labelledBy="delete-saved-layout-title" panelClass="max-w-md">
-	<ModalHeader
-		titleId="delete-saved-layout-title"
-		title="Delete layout"
-		{onClose}
-		divider={false}
-	/>
+	<ModalHeader titleId="delete-saved-layout-title" title="Delete layout" {onClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
 			Delete <span style="color: var(--text-primary); font-weight: 600;">{layoutName}</span>? This
 			cannot be undone.{discardsUnsavedChanges
@@ -30,7 +25,7 @@
 		</p>
 	</div>
 
-	<div class="flex items-center justify-end gap-2 px-5 pb-4">
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		<button type="button" class="filter-reset-button delete-saved-layout-button" onclick={onClose}>
 			Cancel
 		</button>

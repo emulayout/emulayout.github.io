@@ -26,7 +26,8 @@ retain domain-specific markup and styling.
   for mounted controls. Keyboard, pointer, or `focusin` interaction inside the dialog cancels that
   pending focus, as do closing the dialog or replacing the focus request. Targeted modal focus must
   not use the temporary filter-jump highlight. `ModalHeader.svelte` provides the shared
-  title and close-button chrome. Confirmation dialogs may omit the header divider.
+  title and close-button chrome, omitting the header divider by default (consumers may opt in with
+  `divider={true}`).
 - `Tooltip.svelte` and `HoverPopup.svelte` own focus/hover disclosure, tooltip description linkage,
   Escape dismissal, and body portal placement. Help triggers normally follow the global hint
   preference; a consumer may keep essential interaction guidance available with `alwaysVisible`.

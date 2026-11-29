@@ -35,7 +35,7 @@
 <ModalShell {open} onClose={handleClose} labelledBy="source-selection-title" panelClass="max-w-md">
 	<ModalHeader titleId="source-selection-title" title="Custom selection" onClose={handleClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<p class="mb-3 text-sm" style="color: var(--text-secondary);">
 			This view is scoped to a custom source
 		</p>
@@ -70,10 +70,7 @@
 		{/if}
 	</div>
 
-	<div
-		class="flex items-center justify-end gap-2 border-t px-5 py-4"
-		style="border-color: var(--border);"
-	>
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		{#if isDirty}
 			<button
 				type="button"

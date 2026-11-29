@@ -249,9 +249,9 @@
 	}
 
 	.layout-backups-navigation {
-		padding: 0 1.25rem;
-		border-bottom: 1px solid var(--border);
-		background: var(--bg-secondary);
+		margin: 0 1.5rem;
+		padding: 0;
+		border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 	}
 
 	.layout-backups-navigation :global(.layout-backups-tabs) {
@@ -267,7 +267,8 @@
 
 	.layout-backups-navigation :global(.layout-backups-tab) {
 		flex-shrink: 0;
-		padding: 0.75rem 0.625rem;
+		margin-bottom: -1px;
+		padding: 0.5rem 0.625rem 0.625rem;
 		border: 0;
 		border-bottom: 2px solid transparent;
 		background: transparent;
@@ -300,7 +301,7 @@
 	}
 
 	.layout-backups-panel {
-		padding: 1.25rem;
+		padding: 1.25rem 1.5rem 1.5rem;
 	}
 
 	.layout-backups-snackbar {

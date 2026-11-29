@@ -13,7 +13,7 @@
 		titleTooltip?: string;
 		/** Optional trailing content before the close button. */
 		actions?: Snippet;
-		/** Bottom border under the title. Omit for compact confirmations. */
+		/** Bottom border under the title. Omitted by default. */
 		divider?: boolean;
 	}
 
@@ -24,17 +24,20 @@
 		titleClass = '',
 		titleTooltip,
 		actions,
-		divider = true
+		divider = false
 	}: Props = $props();
 </script>
 
 <div
-	class={['modal-header flex items-center justify-between gap-3 px-5 py-4', divider && 'border-b']}
+	class={[
+		'modal-header flex items-center justify-between gap-3 px-6',
+		divider ? 'border-b py-4' : 'pt-5 pb-2'
+	]}
 	style={divider ? 'border-color: var(--border);' : undefined}
 >
 	<h2
 		id={titleId}
-		class="text-lg font-semibold min-w-0 {titleClass}"
+		class="text-lg font-semibold tracking-tight min-w-0 {titleClass}"
 		style="color: var(--text-primary);"
 		title={titleTooltip}
 	>
@@ -46,8 +49,7 @@
 	<button
 		type="button"
 		onclick={onClose}
-		class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
-		style="color: var(--text-secondary);"
+		class="modal-close-button flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
 		aria-label="Close"
 	>
 		<svg
@@ -62,3 +64,19 @@
 		</svg>
 	</button>
 </div>
+
+<style>
+	.modal-close-button {
+		color: var(--text-secondary);
+	}
+
+	.modal-close-button:hover {
+		background-color: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+		color: var(--text-primary);
+	}
+
+	.modal-close-button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+</style>

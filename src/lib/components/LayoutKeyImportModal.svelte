@@ -150,7 +150,7 @@ z x c v b n m , . /`;
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
-		padding: 1rem 1.25rem 1.25rem;
+		padding: 0.75rem 1.5rem 1rem;
 	}
 
 	.layout-key-import-content > p {
@@ -202,8 +202,7 @@ z x c v b n m , . /`;
 		display: flex;
 		justify-content: flex-end;
 		gap: 0.5rem;
-		padding: 1rem 1.25rem;
-		border-top: 1px solid var(--border);
+		padding: 0.5rem 1.5rem 1.25rem;
 	}
 
 	.layout-key-import-button {

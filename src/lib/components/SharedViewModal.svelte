@@ -71,7 +71,7 @@
 <ModalShell {open} onClose={handleCancel} labelledBy="shared-view-title" panelClass="max-w-lg">
 	<ModalHeader titleId="shared-view-title" title="Shared view" onClose={handleCancel} />
 
-	<div class="flex flex-col gap-4 px-5 py-4">
+	<div class="flex flex-col gap-4 px-6 py-3">
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm" style="color: var(--text-secondary);">View name</span>
 			<input
@@ -105,7 +105,7 @@
 		</div>
 	</div>
 
-	<div class="shared-view-actions border-t px-5 py-4" style="border-color: var(--border);">
+	<div class="shared-view-actions px-6 pt-2 pb-5">
 		{#if !isSelectionView}
 			<button type="button" class="filter-reset-button shared-view-button" onclick={handleApply}>
 				Apply filters

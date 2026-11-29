@@ -171,8 +171,8 @@
 
 		<div
 			bind:this={panelEl}
-			class="modal-panel relative z-10 flex min-h-0 w-full flex-col rounded-2xl shadow-xl {panelClass}"
-			style="background-color: var(--bg-primary); border: 1px solid var(--border);"
+			class="modal-panel relative z-10 flex min-h-0 w-full flex-col rounded-2xl {panelClass}"
+			style="background-color: var(--bg-primary);"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby={labelledBy}
@@ -185,11 +185,25 @@
 
 <style>
 	.modal-backdrop {
-		background-color: rgb(0 0 0 / 0.4);
+		background-color: rgb(0 0 0 / 0.42);
+		backdrop-filter: blur(2px);
 	}
 
 	:global(html.dark) .modal-backdrop {
-		background-color: rgb(0 0 0 / 0.8);
+		background-color: rgb(0 0 0 / 0.72);
+	}
+
+	.modal-panel {
+		border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+		box-shadow:
+			0 20px 44px -12px rgb(20 18 15 / 0.24),
+			0 4px 12px -4px rgb(20 18 15 / 0.08);
+	}
+
+	:global(html.dark) .modal-panel {
+		box-shadow:
+			0 24px 56px -12px rgb(0 0 0 / 0.78),
+			inset 0 1px 0 rgb(255 255 255 / 0.06);
 	}
 
 	.modal-panel:focus {

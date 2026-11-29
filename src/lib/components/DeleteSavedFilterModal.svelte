@@ -20,16 +20,16 @@
 </script>
 
 <ModalShell {open} {onClose} labelledBy="delete-saved-filter-title" panelClass="max-w-md">
-	<ModalHeader titleId="delete-saved-filter-title" title="Delete view" {onClose} divider={false} />
+	<ModalHeader titleId="delete-saved-filter-title" title="Delete view" {onClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
 			Delete <span style="color: var(--text-primary); font-weight: 600;">{filterName}</span>? This
 			cannot be undone.
 		</p>
 	</div>
 
-	<div class="flex items-center justify-end gap-2 px-5 pb-4">
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		<button type="button" class="filter-reset-button delete-saved-filter-button" onclick={onClose}>
 			Cancel
 		</button>

@@ -265,7 +265,7 @@
 	</ModalHeader>
 	{#if statsError}
 		<div
-			class="flex items-center justify-between gap-3 border-b px-5 py-2 text-sm"
+			class="mx-6 mb-2 flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm"
 			style="color: var(--text-secondary); border-color: var(--border);"
 			role="alert"
 		>
@@ -281,7 +281,7 @@
 		</div>
 	{/if}
 
-	<div class="overflow-y-auto px-5 py-4">
+	<div class="overflow-y-auto px-6 pt-2 pb-5">
 		<div class="compare-grid">
 			<CompareLayoutPicker
 				bind:this={leftPicker}

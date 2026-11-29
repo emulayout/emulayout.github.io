@@ -56,7 +56,7 @@
 <ModalShell {open} {onClose} labelledBy="rename-view-title" panelClass="max-w-md">
 	<ModalHeader titleId="rename-view-title" title="Rename view" {onClose} />
 
-	<div class="px-5 py-4">
+	<div class="px-6 py-3">
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm" style="color: var(--text-secondary);">Name</span>
 			<input
@@ -88,10 +88,7 @@
 		{/if}
 	</div>
 
-	<div
-		class="flex items-center justify-end gap-2 border-t px-5 py-4"
-		style="border-color: var(--border);"
-	>
+	<div class="flex items-center justify-end gap-2 px-6 pt-2 pb-5">
 		<button type="button" class="filter-reset-button rename-view-modal-button" onclick={onClose}>
 			Cancel
 		</button>

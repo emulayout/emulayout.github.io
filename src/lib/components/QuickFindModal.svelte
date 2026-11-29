@@ -215,7 +215,7 @@
 >
 	<ModalHeader titleId="quick-find-title" title="Quick find" {onClose} />
 
-	<div class="border-b px-5 py-3" style="border-color: var(--border);">
+	<div class="px-6 pt-2 pb-3">
 		<input
 			bind:this={searchInput}
 			type="text"
@@ -243,8 +243,8 @@
 
 	<div class="flex min-h-0 flex-1 flex-col md:flex-row">
 		<div
-			class="min-h-0 flex-1 overflow-y-auto px-5 py-4 md:max-w-sm md:border-r"
-			style="border-color: var(--border);"
+			class="min-h-0 flex-1 overflow-y-auto px-6 py-3 md:max-w-sm md:border-r"
+			style="border-color: color-mix(in srgb, var(--border) 60%, transparent);"
 		>
 			{#if layoutsCatalog.layoutNames.length === 0 && !layoutsCatalog.loadError}
 				<p class="text-sm" style="color: var(--text-secondary);">Loading…</p>
@@ -290,7 +290,7 @@
 			{/if}
 		</div>
 
-		<div bind:this={previewPane} class="hidden min-h-0 flex-1 overflow-y-auto p-5 md:block">
+		<div bind:this={previewPane} class="hidden min-h-0 flex-1 overflow-y-auto p-6 md:block">
 			{#if highlightedDetail}
 				{#key highlightedDetail.layout.name}
 					<LayoutCard
