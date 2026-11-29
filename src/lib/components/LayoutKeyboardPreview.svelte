@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { TypingPracticeLevel } from '$lib/typingPracticeKeyboard';
 	import { tick } from 'svelte';
 	import { fingerForSlot, FINGER_LABELS } from '$lib/fingerAssignments';
 	import LayoutInputFeatureIcon from '$lib/components/LayoutInputFeatureIcon.svelte';
@@ -24,7 +25,11 @@
 		measureKeyboardSwapPaths,
 		type KeyboardSwapPathLayer
 	} from '$lib/layoutKeyboardSwapPathLayer';
-	import { isTypingPracticeHomeKeySlot } from '$lib/typingPracticeKeyboard';
+	import { isTypingPracticeHomeKey, isTypingPracticeLevelKey } from '$lib/typingPracticeKeyboard';
+	import {
+		DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
+		type TypingPracticeLevelMap
+	} from '$lib/typingPracticeLevels';
 
 	const EMPTY_FEEDBACK: LayoutKeyboardFeedback = new Map();
 
@@ -38,6 +43,8 @@
 		/** Practiced-layout characters with no physical mapping from the input keyboard. */
 		unreachableKeys?: readonly string[];
 		highlightHomeKeys?: boolean;
+		typingPracticeLevel?: TypingPracticeLevel;
+		typingPracticeLevelMap?: TypingPracticeLevelMap;
 		showFingerAssignments?: boolean;
 		horizontalAlignment?: 'start' | 'center';
 	}
@@ -70,6 +77,8 @@
 		highlightedKeys = [],
 		unreachableKeys = [],
 		highlightHomeKeys = false,
+		typingPracticeLevel = '5',
+		typingPracticeLevelMap = DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
 		showFingerAssignments = false,
 		horizontalAlignment = 'center'
 	}: Props = $props();
@@ -154,11 +163,6 @@
 		return unreachableKeySet.has(key.toLowerCase());
 	}
 
-	function isHomeKey(key: PreviewKey): boolean {
-		const [row, column] = key.slot.split(',').map(Number);
-		return isTypingPracticeHomeKeySlot(row, key.displayColumn ?? column);
-	}
-
 	function keyTitle(
 		key: PreviewKey,
 		keyFeedback: LayoutKeyboardKeyFeedback | undefined
@@ -225,7 +229,8 @@
 		style?: string;
 	} = {}
 )}
-	{@const assigned = Boolean(key.char)}
+	{@const assigned =
+		Boolean(key.char) && isTypingPracticeLevelKey(key, typingPracticeLevel, typingPracticeLevelMap)}
 	{@const keyFeedback = assigned ? feedback.get(key.char) : undefined}
 	{@const unreachable = assigned && isUnreachableKey(key.char)}
 	<span
@@ -235,7 +240,7 @@
 		class:keyboard-preview__key--magic={keyFeedback?.kind === 'magic'}
 		class:keyboard-preview__key--repeat={keyFeedback?.kind === 'repeat'}
 		class:keyboard-preview__key--active={Boolean(keyFeedback?.active)}
-		class:keyboard-preview__key--home={highlightHomeKeys && isHomeKey(key)}
+		class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
 		class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
 		class:keyboard-preview__key--unreachable={unreachable}
 		data-key-char={assigned ? key.char : undefined}
@@ -243,7 +248,7 @@
 		data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
 		data-key-feedback={keyFeedback?.kind}
 		data-key-feedback-active={keyFeedback?.active ? 'true' : undefined}
-		data-key-home={highlightHomeKeys && isHomeKey(key) ? 'true' : undefined}
+		data-key-home={highlightHomeKeys && isTypingPracticeHomeKey(key) ? 'true' : undefined}
 		data-key-next={assigned && isHighlightedKey(key.char) ? 'true' : undefined}
 		data-key-unreachable={unreachable ? 'true' : undefined}
 		title={assigned
@@ -261,7 +266,7 @@
 			? fingerForSlot(layout, key.slot)
 			: undefined}
 	>
-		{@render keyContent(key, keyFeedback)}
+		{#if assigned}{@render keyContent(key, keyFeedback)}{/if}
 	</span>
 {/snippet}
 
@@ -273,7 +278,13 @@
 			? '. Finger assignments: ' +
 				rows
 					.flat()
-					.filter((key) => key.char && key.slot && fingerForSlot(layout, key.slot))
+					.filter(
+						(key) =>
+							key.char &&
+							key.slot &&
+							isTypingPracticeLevelKey(key, typingPracticeLevel, typingPracticeLevelMap) &&
+							fingerForSlot(layout, key.slot)
+					)
 					.map((key) => `${key.char}: ${FINGER_LABELS[fingerForSlot(layout, key.slot!)!]}`)
 					.join(', ')
 			: ''

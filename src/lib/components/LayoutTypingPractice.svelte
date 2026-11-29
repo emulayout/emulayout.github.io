@@ -5,13 +5,18 @@
 	import LayoutTestArea from '$lib/components/LayoutTestArea.svelte';
 	import KeyboardInputConfigControl from '$lib/components/KeyboardInputConfigControl.svelte';
 	import LayoutKeyboardWorkspace from '$lib/components/LayoutKeyboardWorkspace.svelte';
+	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import ToggleSwitch from '$lib/components/ToggleSwitch.svelte';
+	import type { SegmentedOption } from '$lib/segmentedControl';
 	import Tooltip from '$lib/components/Tooltip.svelte';
 	import TypingPracticeLessonModal from '$lib/components/TypingPracticeLessonModal.svelte';
+	import TypingPracticeLevelsModal from '$lib/components/TypingPracticeLevelsModal.svelte';
 	import type { KeyboardWidthTerms } from '$lib/keyboardInputConfig';
 	import type { LayoutData } from '$lib/layout';
 	import type { KeyboardGeometry } from '$lib/keyboardGeometry';
 	import type { DisplayCell } from '$lib/layoutDisplay';
+	import { keyboardInputTopology } from '$lib/keyboardInputConfig';
+	import { topologyPreviewRows } from '$lib/keyboardTopology';
 	import {
 		resolveLayoutInput,
 		type LayoutInputProfile,
@@ -52,8 +57,10 @@
 	} from '$lib/typingPracticeLesson';
 	import type { SharedTypingPracticeLesson } from '$lib/typingPracticeLesson.svelte';
 	import {
+		isTypingPracticeLevelKey,
 		resolveNextTypingPracticeKeys,
-		resolveSimulatedTypingPracticeThumbInput
+		resolveSimulatedTypingPracticeThumbInput,
+		type TypingPracticeLevel
 	} from '$lib/typingPracticeKeyboard';
 	import {
 		buildTypingPracticeMagicGroupIndexes,
@@ -74,8 +81,18 @@
 	import { trackGoatCounterEvent } from '$lib/goatcounter';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 
+	const PRACTICE_LEVELS: readonly SegmentedOption<TypingPracticeLevel>[] = [
+		{ value: '1', label: '1' },
+		{ value: '2', label: '2' },
+		{ value: '3', label: '3' },
+		{ value: '4', label: '4' },
+		{ value: '5', label: '5' }
+	];
+
 	interface Props {
 		layout: LayoutData;
+		level: TypingPracticeLevel;
+		onLevelChange?: (level: TypingPracticeLevel) => void;
 		rows: DisplayCell[][];
 		keyMaps: LayoutTestKeyMaps;
 		inputProfile?: LayoutInputProfile;
@@ -108,9 +125,11 @@
 
 	const {
 		layout,
+		level,
+		onLevelChange,
 		rows,
 		keyMaps,
-		inputProfile,
+		inputProfile: fullInputProfile,
 		disabledMappingIds = [],
 		onDisabledMappingIdsChange,
 		knownMagicTriggers = [],
@@ -131,9 +150,35 @@
 		geometry
 	}: Props = $props();
 
-	const customPracticeText = $derived(practiceLesson?.customText ?? null);
+	const restrictedLevel = $derived(level !== '5');
+	const levelMap = $derived(uiPrefs.typingPracticeLevelMap);
+	const inputProfile = $derived(restrictedLevel ? undefined : fullInputProfile);
+	const previewRows = $derived(
+		topologyPreviewRows(
+			layout,
+			rows,
+			keyboardInputTopology(keyboardInputStore.config),
+			keyboardInputStore.config.missingKeyPolicy
+		) ?? rows
+	);
+	const enabledCharacters = $derived.by(() => {
+		if (!restrictedLevel) return new Set<string>();
+		return new Set(
+			previewRows
+				.flat()
+				.filter((cell) => cell.char && isTypingPracticeLevelKey(cell, level, levelMap))
+				.map((cell) => cell.char.toLowerCase())
+		);
+	});
+	const customPracticeText = $derived(
+		restrictedLevel ? null : (practiceLesson?.customText ?? null)
+	);
 	const remappingPreferences = $derived(practiceLesson?.remappingPreferences);
-	const remappingSignature = $derived(remappingPreferencesSignature(remappingPreferences));
+	const remappingSignature = $derived(
+		restrictedLevel
+			? JSON.stringify(['typing-level', level, [...enabledCharacters].sort()])
+			: remappingPreferencesSignature(remappingPreferences)
+	);
 	const remappingPools = $derived(
 		typingPracticeRemappingPools(sharedLesson.wordPool, inputProfile, disabledMappingIds)
 	);
@@ -144,12 +189,16 @@
 		chiral: remappingPools.chiral.length,
 		...(hasRepeatKey ? { repeat: remappingPools.repeat.length } : {})
 	});
-	const specialWordsPercent = $derived(practiceLesson?.specialWordsPercent ?? 0);
+	const specialWordsPercent = $derived(
+		restrictedLevel ? 0 : (practiceLesson?.specialWordsPercent ?? 0)
+	);
 	const lessonWordCount = $derived(practiceLesson?.wordCount ?? TYPING_PRACTICE_LESSON_WORD_COUNT);
 	const wordPool = $derived(sharedLesson.wordPool);
 	const wordPoolStatus = $derived(sharedLesson.wordPoolStatus);
 	const displayOptions = $derived(uiPrefs.typingPracticeDisplayOptions);
-	const simulateThumbKeys = $derived(layout.hasThumbKeys && displayOptions.simulateThumbKeys);
+	const simulateThumbKeys = $derived(
+		!restrictedLevel && layout.hasThumbKeys && displayOptions.simulateThumbKeys
+	);
 	const reachableTargetCharacters = $derived(
 		collectReachableTargetCharacters(keyMaps, layout, keyboardInputStore.config, {
 			simulateThumbKeys
@@ -165,22 +214,13 @@
 		if (customPracticeText) {
 			return createTypingPracticeSession(typingPracticeWordsFromText(customPracticeText));
 		}
-		return createTypingPracticeSession(
-			selectTypingPracticeLessonWords({
-				words: typingPracticeWordsForReachability(wordPool, unreachableKeySet),
-				count: lessonWordCount,
-				specialWordsPercent,
-				remappingPreferences,
-				profile: inputProfile,
-				disabledMappingIds,
-				excludedWords
-			})
-		);
+		return createTypingPracticeSession(selectAdditionalLessonWords(lessonWordCount, excludedWords));
 	}
 
 	const session = $derived(sharedLesson.toPracticeSession());
 	const lessonWords = $derived(sharedLesson.sourceWords);
 	let lessonModalOpen = $state(false);
+	let levelsModalOpen = $state(false);
 	let focusWordBank = $state(false);
 	function openLessonModal(targetWordBank = false) {
 		focusWordBank = targetWordBank;
@@ -303,7 +343,9 @@
 	const validNextPracticeKeys = $derived(
 		resolveNextTypingPracticeKeys(
 			session,
-			Object.keys(layout.keys).filter((key) => !unreachableKeySet.has(key)),
+			Object.keys(layout.keys).filter(
+				(key) => !unreachableKeySet.has(key) && (!restrictedLevel || enabledCharacters.has(key))
+			),
 			inputProfile,
 			inputHistory,
 			disabledMappingIds
@@ -321,7 +363,8 @@
 				repeatKey: displayOptions.showSpecialKeys ? inputProfile?.repeatKey : undefined,
 				inputHistory,
 				disabledMappingIds,
-				knownMagicTriggers: displayOptions.showSpecialKeys ? knownMagicTriggers : []
+				knownMagicTriggers:
+					!restrictedLevel && displayOptions.showSpecialKeys ? knownMagicTriggers : []
 			}),
 			displayOptions.onlyRelevantAdaptiveSwaps ? validNextPracticeKeys : undefined
 		)
@@ -366,7 +409,14 @@
 
 	function selectAdditionalLessonWords(count: number, excludedWords: readonly string[]) {
 		return selectTypingPracticeLessonWords({
-			words: typingPracticeWordsForReachability(wordPool, unreachableKeySet),
+			words: typingPracticeWordsForReachability(
+				restrictedLevel
+					? wordPool.filter((word) =>
+							Array.from(word).every((character) => enabledCharacters.has(character.toLowerCase()))
+						)
+					: wordPool,
+				unreachableKeySet
+			),
 			count,
 			specialWordsPercent,
 			remappingPreferences,
@@ -550,7 +600,7 @@
 		<div class="typing-practice-load-state">
 			{#if wordPoolStatus === 'error'}
 				<p class="typing-practice-load-status" role="alert">Unable to load practice words.</p>
-				{#if onPracticeLessonChange}
+				{#if onPracticeLessonChange && !restrictedLevel}
 					<button
 						type="button"
 						class="typing-practice-load-action"
@@ -574,7 +624,9 @@
 					class:typing-practice-copy--monkeytype-results={practiceComplete && monkeytypeStyle}
 					aria-label={practiceComplete ? 'Typing practice results' : 'Practice words'}
 				>
-					{#if prompt.length > 0}
+					{#if restrictedLevel && lessonWords.length === 0}
+						<span>No practice words use only these enabled keys.</span>
+					{:else if prompt.length > 0}
 						{#each prompt as word (word.id)}
 							<span
 								class:typing-practice-word--cursor-after={word.current &&
@@ -724,6 +776,8 @@
 			highlightedKeys={nextPracticeKeys}
 			{unreachableKeys}
 			highlightHomeKeys={displayOptions.colorHomeKeys}
+			typingPracticeLevel={level}
+			typingPracticeLevelMap={levelMap}
 			showFingerAssignments={displayOptions.showFingerAssignments}
 			{inputProfile}
 			{disabledMappingIds}
@@ -742,7 +796,43 @@
 					{#if keyboardHeaderStart}
 						{@render keyboardHeaderStart()}
 					{/if}
-					<KeyboardInputConfigControl />
+					<div class="typing-practice-header-row">
+						<KeyboardInputConfigControl />
+						{#if !keyboard && onLevelChange}
+							<div class="typing-practice-level">
+								<span class="typing-practice-level-label">Typing level</span>
+								<SegmentedControl
+									value={level}
+									options={PRACTICE_LEVELS}
+									ariaLabel="Typing level"
+									class="typing-practice-level-switch"
+									onChange={onLevelChange}
+								/>
+								<button
+									type="button"
+									class="typing-practice-level-settings"
+									aria-label="Configure typing levels"
+									title="Configure typing levels"
+									onclick={() => (levelsModalOpen = true)}
+								>
+									<svg
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										aria-hidden="true"
+									>
+										<circle cx="12" cy="12" r="3" />
+										<path
+											d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
+										/>
+									</svg>
+								</button>
+							</div>
+						{/if}
+					</div>
 				</div>
 				{#if keyboardHeaderEnd}
 					{@render keyboardHeaderEnd()}
@@ -766,7 +856,7 @@
 					onCheckedChange={(checked) =>
 						uiPrefs.setTypingPracticeDisplayOption('colorHomeKeys', checked)}
 				/>
-				{#if layout.hasThumbKeys}
+				{#if layout.hasThumbKeys && !restrictedLevel}
 					<div class="typing-practice-simulate-thumbs-option" data-simulate-thumb-keys-option>
 						<ToggleSwitch
 							checked={displayOptions.simulateThumbKeys}
@@ -847,15 +937,34 @@
 	{/if}
 </div>
 
+{#if !keyboard && onLevelChange}
+	<TypingPracticeLevelsModal
+		open={levelsModalOpen}
+		{levelMap}
+		initialLevel={level === '5' ? '1' : level}
+		rows={previewRows}
+		geometry={geometry ?? uiPrefs.keyboardGeometry}
+		thumbKeysByHand={layout.thumbKeysByHand}
+		{wordPool}
+		unreachableKeys={unreachableKeySet}
+		onClose={() => (levelsModalOpen = false)}
+		onSave={(nextMap) => {
+			uiPrefs.setTypingPracticeLevelMap(nextMap);
+			levelsModalOpen = false;
+		}}
+	/>
+{/if}
+
 {#if onPracticeLessonChange}
 	<TypingPracticeLessonModal
 		open={lessonModalOpen}
 		{focusWordBank}
+		{restrictedLevel}
 		lesson={{
 			wordBank: practiceLesson?.wordBank,
 			remappingPreferences,
-			customText: customPracticeText,
-			specialWordsPercent,
+			customText: practiceLesson?.customText ?? null,
+			specialWordsPercent: practiceLesson?.specialWordsPercent ?? 0,
 			wordCount: lessonWordCount
 		}}
 		initialText={lessonWords.join(' ')}
@@ -933,6 +1042,100 @@
 		flex-direction: column;
 		align-items: stretch;
 		gap: 0.5rem;
+	}
+
+	.typing-practice-header-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 0.75rem;
+		min-width: 0;
+	}
+
+	.typing-practice-level {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-shrink: 0;
+	}
+
+	.typing-practice-level-label {
+		color: var(--text-secondary);
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1rem;
+		white-space: nowrap;
+	}
+
+	.typing-practice-level-settings {
+		display: inline-flex;
+		width: 1.375rem;
+		height: 1.375rem;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		border-radius: 9999px;
+		background: transparent;
+		color: var(--text-secondary);
+		cursor: pointer;
+	}
+
+	.typing-practice-level-settings:hover {
+		background-color: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+		color: var(--text-primary);
+	}
+
+	.typing-practice-level-settings:focus-visible {
+		outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+		outline-offset: 0.1rem;
+	}
+
+	.typing-practice-level-settings svg {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+
+	.typing-practice-level :global(.typing-practice-level-switch) {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(1.45rem, 1fr));
+		gap: 0.125rem;
+		padding: 0.125rem;
+		border: 1px solid var(--border);
+		border-radius: 0.375rem;
+		background-color: var(--bg-primary);
+	}
+
+	.typing-practice-level :global(.segmented-control-option) {
+		min-width: 0;
+		padding: 0.125rem 0.35rem;
+		border: 1px solid transparent;
+		border-radius: 0.25rem;
+		background: transparent;
+		color: var(--text-secondary);
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+
+	.typing-practice-level
+		:global(.segmented-control-option:hover:not(.segmented-control-option--selected)) {
+		color: var(--text-primary);
+	}
+
+	.typing-practice-level :global(.segmented-control-option--selected) {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+		background-color: color-mix(in srgb, var(--accent) 14%, var(--bg-primary));
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	.typing-practice-level :global(.segmented-control-option:focus-visible) {
+		outline: none;
+		box-shadow: 0 0 0 2px var(--accent);
 	}
 
 	.typing-practice-simulate-thumbs-option {

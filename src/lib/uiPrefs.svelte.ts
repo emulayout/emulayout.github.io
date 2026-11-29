@@ -21,6 +21,15 @@ import {
 	type TypingPracticeDisplayOptions
 } from '$lib/typingPracticePrefs';
 import {
+	createDefaultTypingPracticeLevelMap,
+	isDefaultTypingPracticeLevelMap,
+	normalizeTypingPracticeLevelMap,
+	parseTypingPracticeLevelMap,
+	serializeTypingPracticeLevelMap,
+	TYPING_PRACTICE_LEVELS_STORAGE_KEY,
+	type TypingPracticeLevelMap
+} from '$lib/typingPracticeLevels';
+import {
 	createDefaultTypingPracticeLessonSettings,
 	parseTypingPracticeLessonSettings,
 	serializeTypingPracticeLessonSettings,
@@ -58,6 +67,14 @@ function writeStoredItem(key: string, value: string): void {
 	}
 }
 
+function removeStoredItem(key: string): void {
+	try {
+		if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+	} catch {
+		// Ignore storage restrictions or quota errors.
+	}
+}
+
 class UiPrefs {
 	/** When true, help `Tooltip`s are shown. Off by default. */
 	hintsEnabled = $state(false);
@@ -77,6 +94,8 @@ class UiPrefs {
 	typingPracticeLessonSettings = $state<TypingPracticeLessonSettings>(
 		createDefaultTypingPracticeLessonSettings()
 	);
+	/** Persisted physical-position level assignments for Typing practice. */
+	typingPracticeLevelMap = $state<TypingPracticeLevelMap>(createDefaultTypingPracticeLevelMap());
 	/** Persisted visual guidance and contextual-preview options for Layout test area. */
 	layoutTestAreaDisplayOptions = $state<LayoutTestAreaDisplayOptions>(
 		createDefaultLayoutTestAreaDisplayOptions()
@@ -97,6 +116,9 @@ class UiPrefs {
 		);
 		this.typingPracticeLessonSettings = parseTypingPracticeLessonSettings(
 			readStoredItem(TYPING_PRACTICE_LESSON_SETTINGS_STORAGE_KEY)
+		);
+		this.typingPracticeLevelMap = parseTypingPracticeLevelMap(
+			readStoredItem(TYPING_PRACTICE_LEVELS_STORAGE_KEY)
 		);
 		this.layoutTestAreaDisplayOptions = parseLayoutTestAreaDisplayOptions(
 			readStoredItem(LAYOUT_TEST_AREA_DISPLAY_OPTIONS_STORAGE_KEY)
@@ -151,6 +173,16 @@ class UiPrefs {
 			TYPING_PRACTICE_LESSON_SETTINGS_STORAGE_KEY,
 			serializeTypingPracticeLessonSettings(settings)
 		);
+	}
+
+	setTypingPracticeLevelMap(levelMap: TypingPracticeLevelMap) {
+		const next = normalizeTypingPracticeLevelMap(levelMap);
+		this.typingPracticeLevelMap = next;
+		if (isDefaultTypingPracticeLevelMap(next)) {
+			removeStoredItem(TYPING_PRACTICE_LEVELS_STORAGE_KEY);
+		} else {
+			writeStoredItem(TYPING_PRACTICE_LEVELS_STORAGE_KEY, serializeTypingPracticeLevelMap(next));
+		}
 	}
 
 	setLayoutTestAreaDisplayOption(option: keyof LayoutTestAreaDisplayOptions, value: boolean) {

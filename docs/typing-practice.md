@@ -250,6 +250,7 @@ The successful-space path is intentionally ordered:
 - Session model and prompt feedback: `src/lib/typingPractice.ts`
 - Timing, accuracy, and WPM calculations: `src/lib/typingPracticeMetrics.ts`
 - Next-key guidance: `src/lib/typingPracticeKeyboard.ts`
+- Typing-level regions, persistence, and defaults: `src/lib/typingPracticeLevels.ts`
 - Display-option parsing and persistence format: `src/lib/typingPracticePrefs.ts`
 - Layout-test display-option parsing and persistence format: `src/lib/layoutTestAreaPrefs.ts`
 - Magic- and Chiral-group prompt hints: `src/lib/typingPracticeMagicGroups.ts`
@@ -286,6 +287,7 @@ The successful-space path is intentionally ordered:
   `src/lib/layoutKeyboardSwapPathLayer.ts`
 - Preview letter-row and gap-key fill: `src/lib/layoutDisplay.ts` (`fillPreviewKeyboardRows`)
 - Practice lesson settings modal: `src/lib/components/TypingPracticeLessonModal.svelte`
+- Custom typing-levels modal: `src/lib/components/TypingPracticeLevelsModal.svelte`
 - Layout-aware controlled input: `src/lib/components/LayoutTestArea.svelte`
   (`compact` on the practice variant)
 - Contextual input resolution: `src/lib/layoutInputBehaviors.ts`
@@ -345,3 +347,32 @@ credit opens Practice lesson on Test source and focuses Word bank. The remapping
 is labeled Special mappings. Words with remappings includes doubled-letter words that the layout's
 Repeat key can help type, including on layouts where Repeat is the only remapping. Adjust by type
 offers a separate Repeat weight when the layout has a Repeat key.
+
+## Typing levels
+
+In preview mode (not Creator Edit), the right side of the keyboard header in Typing practice offers
+a **Typing level** segmented control (`1`–`5`, default `5`) followed by a **Configure typing levels**
+gear button. Levels are cumulative and refer to physical keyboard positions (`row,column`), regardless
+of which letters a layout assigns to those slots.
+
+Default positions (shown with QWERTY key equivalents):
+
+| Level | Added keys                      |
+| ----- | ------------------------------- |
+| 1     | Home keys (A S D F and J K L ;) |
+| 2     | X C M ,                         |
+| 3     | W E I O                         |
+| 4     | Z R G H U V N /                 |
+| 5     | All remaining keys              |
+
+- On Levels 1–4, random lessons sample only words whose characters are all on reachable, enabled
+  keys; keycaps outside the active level hide their labels and next-key hints; and contextual
+  mappings (Magic, Adaptive, Chiral, Repeat) and Simulate thumb keys are suspended.
+- The **Practice lesson settings** gear and clickable word-bank link remain available on Levels 1–4
+  so users can still change **Word bank**, **Word count**, and **Test style**. **Custom text** and
+  **Special mappings** word balancing are paused with explanatory notices, and any saved Level 5
+  custom text or remapping preferences are preserved when saving.
+- **Configure typing levels** opens `TypingPracticeLevelsModal.svelte` to reassign cumulative Levels
+  1–4 by clicking physical keys on the active geometry's visual keyboard (Level 5 always unlocks all
+  remaining keys). Custom assignments persist globally in `localStorage` under
+  `typingPracticeLevels` (`version: 1`); resetting back to defaults removes that storage entry.

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FingerAssignmentOption from '$lib/components/FingerAssignmentOption.svelte';
+	import type { TypingPracticeLevel } from '$lib/typingPracticeKeyboard';
 	import { resolve } from '$app/paths';
 	import { untrack, type Snippet } from 'svelte';
 	import type { LayoutData } from '$lib/layout';
@@ -146,6 +147,7 @@
 	let summaryStatsAnalyzer = $state<StatsAnalyzer>(CMINI_ANALYZER);
 	let anglemodTransformActive = $state(false);
 	let layoutInputHistory = $state('');
+	let practiceLevel = $state<TypingPracticeLevel>('5');
 	const sharedLesson = new SharedTypingPracticeLesson();
 	const testDisplayOptions = $derived(uiPrefs.layoutTestAreaDisplayOptions);
 	const titleId = $derived(`layout-expand-title-${layout.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`);
@@ -592,6 +594,8 @@
 						aria-labelledby={practiceTabId}
 					>
 						<LayoutTypingPractice
+							level={keyboard ? '5' : practiceLevel}
+							onLevelChange={keyboard ? undefined : (level) => (practiceLevel = level)}
 							{layout}
 							geometry={resolvedGeometry}
 							rows={displayRows}

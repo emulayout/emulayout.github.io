@@ -4,6 +4,7 @@ import { compileLayoutInputProfile } from '$lib/layoutInputBehaviors';
 import { createTypingPracticeSession, updateTypingPracticeInput } from '$lib/typingPractice';
 import {
 	isTypingPracticeHomeKeySlot,
+	isTypingPracticeLevelKey,
 	resolveNextTypingPracticeKeys,
 	resolveSimulatedTypingPracticeThumbInput
 } from '$lib/typingPracticeKeyboard';
@@ -17,6 +18,18 @@ describe('typing practice keyboard guidance', () => {
 		expect(highlightedColumns).toEqual([0, 1, 2, 3, 6, 7, 8, 9]);
 		expect(isTypingPracticeHomeKeySlot(0, 3)).toBe(false);
 		expect(isTypingPracticeHomeKeySlot(1, 10)).toBe(false);
+	});
+
+	test('uses physical positions for cumulative level regions', () => {
+		const cell = { char: 'different letter', slot: '0,0', displayColumn: 1 };
+		expect(isTypingPracticeLevelKey(cell, '2')).toBe(false);
+		expect(isTypingPracticeLevelKey(cell, '3')).toBe(true);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '2,1' }, '1')).toBe(false);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '2,1' }, '2')).toBe(true);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '2,4' }, '4')).toBe(false);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '2,4' }, '5')).toBe(true);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '3,0' }, '4')).toBe(false);
+		expect(isTypingPracticeLevelKey({ char: 'x', slot: '3,0' }, '5')).toBe(true);
 	});
 
 	test('selects the direct key for the next untyped character', () => {

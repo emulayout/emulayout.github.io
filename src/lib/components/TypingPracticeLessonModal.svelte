@@ -44,6 +44,7 @@
 	interface Props {
 		open: boolean;
 		focusWordBank?: boolean;
+		restrictedLevel?: boolean;
 		lesson: TypingPracticeLessonSettings;
 		/** Prefill for the custom text field, usually the current lesson words. */
 		initialText: string;
@@ -64,6 +65,7 @@
 	let {
 		open,
 		focusWordBank = false,
+		restrictedLevel = false,
 		lesson,
 		initialText,
 		specialWordsAvailable,
@@ -128,7 +130,7 @@
 		// Snapshot each opening; incoming lesson data must not overwrite an unsaved dialog draft.
 		untrack(() => {
 			activeTab = 'source';
-			source = lesson.customText ? 'custom-text' : 'random-words';
+			source = !restrictedLevel && lesson.customText ? 'custom-text' : 'random-words';
 			text = initialText;
 			specialWordsPercent = lesson.specialWordsPercent;
 			remappingPreferences = { ...(lesson.remappingPreferences ?? defaultRemappingPreferences()) };
@@ -153,6 +155,17 @@
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (restrictedLevel) {
+			commitTestStyle(draftTestStyle);
+			onSave(
+				normalizeTypingPracticeLessonSettings({
+					...lesson,
+					...(wordBank === 'english10k' || lesson.wordBank ? { wordBank } : {}),
+					wordCount: lessonWordCount
+				})
+			);
+			return;
+		}
 		if (source === 'custom-text') {
 			if (!normalizedText) return;
 			commitTestStyle(draftTestStyle);
@@ -201,7 +214,7 @@
 	panelClass="max-w-xl max-h-[calc(100dvh-2rem)] overflow-hidden"
 	initialFocusSelector={focusWordBank
 		? '.typing-practice-word-bank-select'
-		: lesson.customText
+		: !restrictedLevel && lesson.customText
 			? '.typing-practice-lesson-text-field'
 			: null}
 >
@@ -249,11 +262,18 @@
 											type="radio"
 											name="typing-practice-lesson-source"
 											value="custom-text"
+											disabled={restrictedLevel}
 											bind:group={source}
 										/>
 										<span>Custom text</span>
 									</label>
 								</fieldset>
+								{#if restrictedLevel}
+									<p class="typing-practice-lesson-hint">
+										Custom text is paused on typing levels 1–4. Switch to Level 5 to use custom
+										text.
+									</p>
+								{/if}
 
 								{#if source === 'random-words'}
 									<label class="flex flex-col gap-1.5">
@@ -309,7 +329,12 @@
 								{/if}
 							</div>
 						{:else if option.value === 'remappings'}
-							{#if source === 'custom-text'}
+							{#if restrictedLevel}
+								<p class="typing-practice-lesson-hint">
+									Special-mapping word balancing is paused on typing levels 1–4. Switch to Level 5
+									to adjust remapping preferences.
+								</p>
+							{:else if source === 'custom-text'}
 								<p class="typing-practice-lesson-hint">
 									Remapping preferences apply to random words. Choose Random words in Test source to
 									adjust them.
@@ -600,6 +625,11 @@
 		gap: 0.5rem;
 		color: var(--text-primary);
 		cursor: pointer;
+	}
+
+	.typing-practice-lesson-source label:has(input:disabled) {
+		opacity: 0.55;
+		cursor: not-allowed;
 	}
 
 	.typing-practice-lesson-source input[type='radio'] {

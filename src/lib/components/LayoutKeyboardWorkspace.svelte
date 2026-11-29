@@ -1,4 +1,9 @@
 <script lang="ts">
+	import type { TypingPracticeLevel } from '$lib/typingPracticeKeyboard';
+	import {
+		DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
+		type TypingPracticeLevelMap
+	} from '$lib/typingPracticeLevels';
 	import { topologyPreviewRows } from '$lib/keyboardTopology';
 	import { keyboardInputStore } from '$lib/keyboardInputStore.svelte';
 	import type { Snippet } from 'svelte';
@@ -38,6 +43,8 @@
 		highlightedKeys?: readonly string[];
 		unreachableKeys?: readonly string[];
 		highlightHomeKeys?: boolean;
+		typingPracticeLevel?: TypingPracticeLevel;
+		typingPracticeLevelMap?: TypingPracticeLevelMap;
 		showFingerAssignments?: boolean;
 		inputProfile?: LayoutInputProfile;
 		disabledMappingIds?: readonly string[];
@@ -74,6 +81,8 @@
 		highlightedKeys = [],
 		unreachableKeys = [],
 		highlightHomeKeys = false,
+		typingPracticeLevel = '5',
+		typingPracticeLevelMap = DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
 		showFingerAssignments = false,
 		inputProfile,
 		disabledMappingIds = [],
@@ -248,6 +257,8 @@
 									{highlightedKeys}
 									{unreachableKeys}
 									{highlightHomeKeys}
+									{typingPracticeLevel}
+									{typingPracticeLevelMap}
 									{showFingerAssignments}
 									horizontalAlignment="start"
 								/>
@@ -358,7 +369,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		width: 100%;
+		box-sizing: border-box;
+		width: 0;
+		min-width: 100%;
 		margin-bottom: 0.5rem;
 	}
 

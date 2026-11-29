@@ -1230,3 +1230,190 @@ for (const tab of ['Typing practice', 'Layout feel']) {
 		await expect(credit).toBeFocused();
 	});
 }
+
+test('levels cumulatively enable key labels and matching practice words', async ({ page }) => {
+	await page.route('**/languages/english1k.json', (route) =>
+		route.fulfill({
+			json: { name: 'levels', words: ['ask', 'calm', 'wide', 'rough', 'quick'] }
+		})
+	);
+	await page.goto('/layouts/QWERTY');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const levels = panel.getByRole('radiogroup', { name: 'Typing level' });
+	const configureButton = panel.getByRole('button', { name: 'Configure typing levels' });
+	const inputLayout = panel.getByRole('button', { name: 'Input layout: QWERTY (ANSI)' });
+	const words = panel.locator('[data-practice-word]');
+	const keyboard = panel.getByLabel('QWERTY keyboard preview');
+	await expect(page.getByRole('radiogroup', { name: 'Typing level' })).toHaveCount(1);
+	await expect(levels.getByRole('radio', { name: '5' })).toBeChecked();
+	await expect(words).toHaveCount(5);
+
+	const [inputLayoutBox, levelsBox, configureBox, keyboardBox] = await Promise.all([
+		inputLayout.boundingBox(),
+		levels.boundingBox(),
+		configureButton.boundingBox(),
+		keyboard.boundingBox()
+	]);
+	expect(inputLayoutBox).not.toBeNull();
+	expect(levelsBox).not.toBeNull();
+	expect(configureBox).not.toBeNull();
+	expect(keyboardBox).not.toBeNull();
+	expect(levelsBox!.x).toBeGreaterThan(inputLayoutBox!.x + inputLayoutBox!.width);
+	expect(configureBox!.x).toBeGreaterThanOrEqual(levelsBox!.x + levelsBox!.width);
+	expect(levelsBox!.y + levelsBox!.height).toBeLessThanOrEqual(keyboardBox!.y);
+	expect(configureBox!.x + configureBox!.width).toBeCloseTo(keyboardBox!.x + keyboardBox!.width, 0);
+
+	const enabledKeys = [
+		'asdfjkl;',
+		'asdfjkl;xcm,',
+		'asdfjkl;xcm,weio',
+		'asdfjkl;xcm,weiozrghuvn/',
+		"qwertyuiop[]\\asdfghjkl;'zxcvbnm,./"
+	];
+	const expectedWords = ['ask', 'calm', 'wide', 'rough', 'quick'];
+	const first = levels.getByRole('radio', { name: '1' });
+	await first.click();
+
+	for (let index = 0; index < 5; index++) {
+		const radio = levels.getByRole('radio', { name: String(index + 1) });
+		await expect(radio).toBeChecked();
+		await expect(words).toHaveCount(index + 1);
+		expect((await words.allTextContents()).sort()).toEqual(
+			expectedWords.slice(0, index + 1).sort()
+		);
+		const labels = await keyboard
+			.locator('[data-key-char]')
+			.evaluateAll((keys) => keys.map((key) => key.getAttribute('data-key-char')!));
+		expect(labels.sort()).toEqual(Array.from(enabledKeys[index]).sort());
+		if (index < 4) await radio.press('ArrowRight');
+	}
+});
+
+test('custom typing levels can be configured via modal, persisted, and reset', async ({ page }) => {
+	await page.route('**/languages/english1k.json', (route) =>
+		route.fulfill({
+			json: { name: 'custom-levels', words: ['ask', 'qad', 'were'] }
+		})
+	);
+	await page.goto('/layouts/QWERTY');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const levelLabel = panel.getByText('Typing level', { exact: true });
+	const configureButton = panel.getByRole('button', { name: 'Configure typing levels' });
+	const levels = panel.getByRole('radiogroup', { name: 'Typing level' });
+	const words = panel.locator('[data-practice-word]');
+	const keyboard = panel.getByLabel('QWERTY keyboard preview');
+
+	const [labelBox, buttonBox, levelsBox] = await Promise.all([
+		levelLabel.boundingBox(),
+		configureButton.boundingBox(),
+		levels.boundingBox()
+	]);
+	expect(labelBox).not.toBeNull();
+	expect(buttonBox).not.toBeNull();
+	expect(levelsBox).not.toBeNull();
+	expect(levelsBox!.x).toBeGreaterThanOrEqual(labelBox!.x + labelBox!.width);
+	expect(buttonBox!.x).toBeGreaterThanOrEqual(levelsBox!.x + levelsBox!.width);
+
+	await levels.getByRole('radio', { name: '1' }).click();
+	await expect(words).toHaveText(['ask']);
+
+	await configureButton.click();
+	const dialog = page.getByRole('dialog', { name: 'Configure typing levels' });
+	await expect(dialog).toBeVisible();
+	await expect(
+		dialog.getByRole('radiogroup', { name: 'Editing level' }).getByRole('radio', {
+			name: 'Level 1'
+		})
+	).toBeChecked();
+
+	const qKey = dialog.locator('[data-level-slot="0,0"]');
+	await expect(qKey).toHaveAttribute('data-assigned-level', '5');
+	await qKey.click();
+	await expect(qKey).toHaveAttribute('data-assigned-level', '1');
+	await expect(qKey).toHaveAttribute('aria-pressed', 'true');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(keyboard.locator('[data-key-char="q"]')).toBeVisible();
+	expect((await words.allTextContents()).sort()).toEqual(['ask', 'qad']);
+
+	await page.reload();
+	await panel
+		.getByRole('radiogroup', { name: 'Typing level' })
+		.getByRole('radio', { name: '1' })
+		.click();
+	await expect(
+		panel.getByLabel('QWERTY keyboard preview').locator('[data-key-char="q"]')
+	).toBeVisible();
+	expect((await panel.locator('[data-practice-word]').allTextContents()).sort()).toEqual([
+		'ask',
+		'qad'
+	]);
+
+	await panel.getByRole('button', { name: 'Configure typing levels' }).click();
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Reset' }).click();
+	await expect(dialog.locator('[data-level-slot="0,0"]')).toHaveAttribute(
+		'data-assigned-level',
+		'5'
+	);
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(
+		panel.getByLabel('QWERTY keyboard preview').locator('[data-key-char="q"]')
+	).toHaveCount(0);
+	await expect(panel.locator('[data-practice-word]')).toHaveText(['ask']);
+});
+
+test('practice lesson settings remain available on levels 1–4 with custom text and remapping balance paused', async ({
+	page
+}) => {
+	await page.route('**/languages/english1k.json', (route) =>
+		route.fulfill({
+			json: { name: 'english1k', words: ['ask', 'sad', 'lad'] }
+		})
+	);
+	await page.route('**/languages/english10k.json', (route) =>
+		route.fulfill({
+			json: { name: 'english10k', words: ['ask', 'sad', 'lad', 'flask'] }
+		})
+	);
+	await page.goto('/layouts/QWERTY');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	await panel
+		.getByRole('radiogroup', { name: 'Typing level' })
+		.getByRole('radio', { name: '1' })
+		.click();
+
+	const settingsButton = panel.getByRole('button', { name: 'Practice lesson settings' });
+	const wordBankLink = panel.getByRole('button', { name: 'english_1k', exact: true });
+	await expect(settingsButton).toBeVisible();
+	await expect(wordBankLink).toBeVisible();
+
+	await settingsButton.click();
+	const dialog = page.getByRole('dialog', { name: 'Practice lesson' });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('radio', { name: 'Custom text' })).toBeDisabled();
+	await expect(dialog.getByText(/Custom text is paused on typing levels 1–4/)).toBeVisible();
+
+	await dialog.getByRole('tab', { name: 'Special mappings' }).click();
+	await expect(
+		dialog.getByText(/Special-mapping word balancing is paused on typing levels 1–4/)
+	).toBeVisible();
+
+	await dialog.getByRole('tab', { name: 'Test source' }).click();
+	await dialog.getByLabel('Word bank').selectOption('english10k');
+	await dialog.getByRole('radio', { name: '25' }).click();
+	await dialog.getByRole('tab', { name: 'Test style' }).click();
+	await dialog.getByRole('radio', { name: 'Colemak Club' }).click();
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(panel.getByRole('button', { name: 'english_10k', exact: true })).toBeVisible();
+	await expect(panel.locator('.typing-practice-copy--monkeytype')).toHaveCount(0);
+	await expect(panel.locator('[data-practice-word]')).toHaveCount(4);
+});
