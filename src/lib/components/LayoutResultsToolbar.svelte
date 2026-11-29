@@ -268,9 +268,10 @@
 
 	.results-toolbar-filters-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.75rem 1rem;
+		gap: 0.5rem 1rem;
 		width: 100%;
 		min-width: 0;
 	}
@@ -394,9 +395,12 @@
 
 	.results-toolbar-view-modes {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 1rem;
-		flex-shrink: 0;
+		gap: 0.5rem 1rem;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
 		margin-left: auto;
 	}
 
@@ -445,6 +449,7 @@
 		margin: 0;
 		line-height: 1.35;
 		min-width: 0;
+		overflow-wrap: break-word;
 	}
 
 	.results-toolbar-keyboard {
