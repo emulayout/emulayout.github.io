@@ -37,4 +37,13 @@ test('loads the vendored English 10k bank', async () => {
 	expect(payload.name).toBe('english_10k');
 	expect(words).toHaveLength(9944);
 	expect(new Set(words).size).toBe(9944);
+	expect(words.every((word) => word === word.toLowerCase())).toBe(true);
+	expect(words).toContain('i');
+});
+
+test('normalizes loaded words to lowercase and deduplicates', async () => {
+	const words = await loadTypingPracticeWords(async () =>
+		Response.json({ name: 'mixed', words: ['I', 'January', 'i', 'Apple', 'apple'] })
+	);
+	expect(words).toEqual(['i', 'january', 'apple']);
 });

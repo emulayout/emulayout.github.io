@@ -200,7 +200,9 @@ The source vocabulary is vendored as `static/languages/english1k.json` from Monk
 [`english_1k.json`](https://github.com/monkeytypegame/monkeytype/blob/d7eb4b76f3b3000199022ea52a52365b9346b8d0/frontend/static/languages/english_1k.json).
 Monkeytype identifies its repository license as GPL-3.0.
 
-`src/lib/typingPracticeWords.ts` fetches and validates that static payload. The request starts only
+`src/lib/typingPracticeWords.ts` fetches and validates that static payload, normalizing loaded words
+to lowercase and deduplicating them while retaining the vendored JSON payloads in their original
+upstream shape. The request starts only
 when Typing practice or Layout feel first needs a random lesson, so direct Stats and Layout test
 area visits do not download the word pool. `LayoutExpandedView.svelte` owns one
 `SharedTypingPracticeLesson` for the page session; both tabs read that pool and lesson instead of

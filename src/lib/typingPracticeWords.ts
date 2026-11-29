@@ -36,5 +36,5 @@ export async function loadTypingPracticeWords(
 	if (!isTypingPracticeWordPoolPayload(payload)) {
 		throw new Error('Typing-practice word data is malformed');
 	}
-	return payload.words;
+	return Array.from(new Set(payload.words.map((word) => word.toLowerCase())));
 }
