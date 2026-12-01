@@ -149,7 +149,8 @@ export function decodeLayout(entry: CompactLayout | unknown[]): LayoutData {
 			positionBySlot,
 			extension && typeof extension === 'object' && 'keyboardTopology' in extension
 				? extension.keyboardTopology
-				: undefined
+				: undefined,
+			fingerBySlot
 		),
 		fingerBySlot,
 		thumbKeysByHand,

@@ -127,11 +127,14 @@ On ANSI target layouts it remains unused, without shifting shared keys.
 The source catalog has no explicit topology metadata. Catalog sync publishes a
 `keyboardTopology` extension alongside finger assignments. `catalogKeyboardTopologies.ts`
 owns the shared inference and validation rule; it does not maintain layout-name exceptions.
-A terminal ANSI, ISO, or ISOMTR name marker must agree with the offset coordinate convention:
-upper rows start at column 1 with all ten standard positions present, ISO has a bottom-row
-column 0 key, and all main-row positions fit the supported physical keys. Bottom-row holes and
-extended punctuation positions remain intact. Names alone and coordinates alone are insufficient;
-ordinary grids such as stand-iso and unmarked ortholinear layouts retain their authored positions.
+Offset coordinates (`offset-v1`) require both structure—upper rows start after column 0, all
+eight offset home-row resting positions (`1,1`–`1,4` and `1,7`–`1,10`) are present, ISO has a
+bottom-row column 0 key, and all main-row positions fit the supported physical keys—and either a
+matching terminal `ANSI`/`ISO`/`ISOMTR` name marker or canonical offset home-row finger assignments
+(`1,1`–`1,4` `LP`–`LI` and `1,7`–`1,10` `RI`–`RP`). Intentional holes on the top, inner-index, and
+bottom rows, along with extended punctuation positions, remain intact. Names alone and coordinates
+alone are insufficient; pinkyless grids (`LR` at `1,1`), `stand-iso`, and unmarked ortholinear
+layouts retain their authored positions.
 
 The versioned metadata identifies `offset-v1` and ANSI or ISO. The client validates it against
 the coordinates and resolves physical keys without changing source/analyzer positions or fingers.

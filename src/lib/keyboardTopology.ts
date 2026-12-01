@@ -47,11 +47,12 @@ export interface LayoutPhysicalTopology {
 export function catalogPhysicalTopology(
 	name: string,
 	positions: ReadonlyMap<string, string>,
-	metadata?: unknown
+	metadata?: unknown,
+	fingers?: ReadonlyMap<string, string>
 ): LayoutPhysicalTopology | undefined {
 	const adapter =
 		metadata === undefined
-			? inferCatalogKeyboardTopology(name, positions)
+			? inferCatalogKeyboardTopology(name, positions, fingers)
 			: validateCatalogKeyboardTopology(metadata, positions);
 	if (!adapter) return undefined;
 	const keyBySlot = new Map<string, string>();

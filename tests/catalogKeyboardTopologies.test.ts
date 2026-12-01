@@ -87,3 +87,130 @@ test('sync publishes metadata and current/legacy clients preserve authored slots
 	delete wire[9].keyboardTopology;
 	expect(decodeLayout(wire).physicalTopology?.topology).toBe('iso');
 });
+
+function offsetHomeFingers(rows: string[]): Map<string, string> {
+	const fingerByCol: Record<number, string> = {
+		1: 'LP',
+		2: 'LR',
+		3: 'LM',
+		4: 'LI',
+		5: 'LI',
+		6: 'RI',
+		7: 'RI',
+		8: 'RM',
+		9: 'RR',
+		10: 'RP'
+	};
+	const map = new Map<string, string>();
+	for (const key of positions(rows)) {
+		const finger = key.row === 2 && key.col === 0 ? 'LP' : fingerByCol[key.col];
+		if (finger) map.set(`${key.row},${key.col}`, finger);
+	}
+	return map;
+}
+
+test('unmarked offset-v1 ANSI and ISO layouts infer topology from canonical home-row fingers', () => {
+	const bagelAdaptive = [' yldwvqfouy', " mrtsg'nai*", ' zjkcph.,x'];
+	const bagelAdaptiveFingers = offsetHomeFingers(bagelAdaptive);
+	expect(
+		inferCatalogKeyboardTopology('bagel-adaptive', slots(bagelAdaptive), bagelAdaptiveFingers)
+	).toEqual({
+		topology: 'ansi',
+		coordinates: 'offset-v1'
+	});
+
+	const bagelIso = [' yldwvqfouY/', " mrtsgjnai*'", 'zxkcbph.,;'];
+	const bagelIsoFingers = offsetHomeFingers(bagelIso);
+	expect(inferCatalogKeyboardTopology('bagel', slots(bagelIso), bagelIsoFingers)).toEqual({
+		topology: 'iso',
+		coordinates: 'offset-v1'
+	});
+
+	// Pinkyless layouts starting at column 1 assign LR (not LP) to column 1 and stay unprojected.
+	const pinkyless = [" mrlb'fou", ' tnscyhai', ' kgwvp.,'];
+	const pinkylessFingers = new Map(
+		positions(pinkyless).map((key) => {
+			const finger = ['LR', 'LM', 'LI', 'LI', 'RI', 'RI', 'RM', 'RR'][key.col - 1] ?? 'LR';
+			return [`${key.row},${key.col}`, finger] as const;
+		})
+	);
+	expect(
+		inferCatalogKeyboardTopology('pinkyless', slots(pinkyless), pinkylessFingers)
+	).toBeUndefined();
+
+	// Contradictory explicit name markers still fail even with canonical offset fingers.
+	expect(
+		inferCatalogKeyboardTopology('example-ansi', slots(bagelIso), bagelIsoFingers)
+	).toBeUndefined();
+
+	// Decode and encode paths agree for unmarked finger-verified layouts.
+	const source = {
+		name: 'bagel-adaptive',
+		user: '1',
+		positions: positions(bagelAdaptive).map((key) => ({
+			...key,
+			finger: bagelAdaptiveFingers.get(`${key.row},${key.col}`)
+		}))
+	};
+	const result = Bun.spawnSync([
+		process.execPath,
+		'-e',
+		`import {encodeLayout} from './bin/layout-codec.js'; console.log(JSON.stringify(encodeLayout(${JSON.stringify(source)})));`
+	]);
+	expect(result.exitCode).toBe(0);
+	const wire = JSON.parse(result.stdout.toString());
+	expect(wire[9].keyboardTopology).toEqual({ topology: 'ansi', coordinates: 'offset-v1' });
+
+	// Simulate legacy catalog without keyboardTopology extension.
+	delete wire[9].keyboardTopology;
+	const decoded = decodeLayout(wire);
+	expect(decoded.physicalTopology?.topology).toBe('ansi');
+	expect(resolvePhysicalKeys(decoded, 'ansi').get('1,1')?.inputSlot).toBe('1,0');
+	expect(resolvePhysicalKeys(decoded, 'ansi').get('1,1')?.column).toBe(0);
+
+	// ISO layout maps 2,0 to IntlBackslash without requiring -iso in the name.
+	const isoSource = {
+		name: 'bagel',
+		user: '1',
+		positions: positions(bagelIso).map((key) => ({
+			...key,
+			finger: bagelIsoFingers.get(`${key.row},${key.col}`)
+		}))
+	};
+	const isoResult = Bun.spawnSync([
+		process.execPath,
+		'-e',
+		`import {encodeLayout} from './bin/layout-codec.js'; console.log(JSON.stringify(encodeLayout(${JSON.stringify(isoSource)})));`
+	]);
+	expect(isoResult.exitCode).toBe(0);
+	const isoWire = JSON.parse(isoResult.stdout.toString());
+	expect(isoWire[9].keyboardTopology).toEqual({ topology: 'iso', coordinates: 'offset-v1' });
+	delete isoWire[9].keyboardTopology;
+	const decodedIso = decodeLayout(isoWire);
+	expect(decodedIso.physicalTopology?.topology).toBe('iso');
+	expect(resolvePhysicalKeys(decodedIso, 'iso').get('2,0')?.physicalId).toBe('IntlBackslash');
+});
+
+test('sparse upper-row and inner-index offset-v1 layouts infer topology while preserving holes', () => {
+	const bagel13332 = [' yldw  fouy', " mrtsg'nai*", '  xkcbph.,'];
+	const bagel13332Fingers = offsetHomeFingers(bagel13332);
+	expect(inferCatalogKeyboardTopology('bagel-13332', slots(bagel13332), bagel13332Fingers)).toEqual(
+		{
+			topology: 'ansi',
+			coordinates: 'offset-v1'
+		}
+	);
+
+	const mint = [' fpdg  juoy', ' sntm  reai', 'vbkcw lhzxq'];
+	const mintFingers = offsetHomeFingers(mint);
+	expect(inferCatalogKeyboardTopology('mint', slots(mint), mintFingers)).toEqual({
+		topology: 'iso',
+		coordinates: 'offset-v1'
+	});
+
+	// Fewer than 6 top-row keys remains rejected as too sparse.
+	const tooSparseTop = ['  ldw   ou ', " mrtsg'nai*", '  xkcbph.,'];
+	expect(
+		inferCatalogKeyboardTopology('too-sparse', slots(tooSparseTop), offsetHomeFingers(tooSparseTop))
+	).toBeUndefined();
+});

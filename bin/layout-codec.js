@@ -70,6 +70,13 @@ export function encodeLayout(layout) {
 		flags |= LAYOUT_FLAG_CYANOPHAGE_MAGIC_MAPPINGS_REQUIRED;
 	}
 
+	const fingerBySlot = new Map();
+	for (const [, info] of entries) {
+		if (typeof info.finger === 'string') {
+			fingerBySlot.set(`${info.row},${info.col}`, info.finger);
+		}
+	}
+
 	return [
 		layout.name,
 		layout.user,
@@ -84,7 +91,8 @@ export function encodeLayout(layout) {
 			fingers: entries.map(([, info]) => info.finger ?? null),
 			keyboardTopology: inferCatalogKeyboardTopology(
 				layout.name,
-				new Map(entries.map(([char, info]) => [`${info.row},${info.col}`, char]))
+				new Map(entries.map(([char, info]) => [`${info.row},${info.col}`, char])),
+				fingerBySlot
 			)
 		}
 	];
