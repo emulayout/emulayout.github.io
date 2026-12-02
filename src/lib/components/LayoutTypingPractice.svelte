@@ -151,6 +151,7 @@
 	}: Props = $props();
 
 	const restrictedLevel = $derived(level !== '5');
+	let inputConfigControl = $state<KeyboardInputConfigControl | undefined>(undefined);
 	const levelMap = $derived(uiPrefs.typingPracticeLevelMap);
 	const inputProfile = $derived(restrictedLevel ? undefined : fullInputProfile);
 	const previewRows = $derived(
@@ -790,6 +791,7 @@
 			belowKeyboard={keyboardBelow}
 			mappings={keyboardMappings}
 			onWidthChange={onWorkspaceWidthChange}
+			onConfigureTopologyMismatch={() => inputConfigControl?.openModal('#keyboard-input-topology')}
 		>
 			{#snippet header()}
 				<div class="typing-practice-header-lead">
@@ -797,7 +799,7 @@
 						{@render keyboardHeaderStart()}
 					{/if}
 					<div class="typing-practice-header-row">
-						<KeyboardInputConfigControl />
+						<KeyboardInputConfigControl bind:this={inputConfigControl} />
 						{#if !keyboard && onLevelChange}
 							<div class="typing-practice-level">
 								<span class="typing-practice-level-label">Typing level</span>

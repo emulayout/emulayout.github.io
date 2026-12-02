@@ -70,6 +70,8 @@
 		mappings?: Snippet;
 		/** Reports the rendered workspace width to an owning layout. */
 		onWidthChange?: (width: number | null) => void;
+		/** Opens input-layout topology settings when clicking a crossed-out ISO/ANSI mismatch key. */
+		onConfigureTopologyMismatch?: () => void;
 	}
 
 	const {
@@ -99,7 +101,8 @@
 		belowKeyboard,
 		aside,
 		mappings,
-		onWidthChange
+		onWidthChange,
+		onConfigureTopologyMismatch
 	}: Props = $props();
 
 	let workspaceElement: HTMLDivElement | undefined = $state();
@@ -261,6 +264,7 @@
 									{typingPracticeLevelMap}
 									{showFingerAssignments}
 									horizontalAlignment="start"
+									{onConfigureTopologyMismatch}
 								/>
 							{/if}
 						</div>

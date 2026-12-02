@@ -199,3 +199,35 @@ test('recognizes a new ISO catalog name and positions its extra key correctly', 
 	// The normal home-row stagger is less than one key; the bad fallback adds a whole key.
 	expect(Math.abs(home!.x - upper!.x)).toBeLessThan(upper!.width);
 });
+
+test('clicking a crossed-out ISO/ANSI mismatch key opens Input layout on Keyboard topology', async ({
+	page
+}) => {
+	await page.goto('/layouts/easy-harlot-iso?tab=practice');
+	const qButton = page.getByRole('button', {
+		name: 'Configure input layout for unavailable key q'
+	});
+	await expect(qButton).toHaveAttribute('data-key-unreachable', 'true');
+	await expect(qButton).toHaveAttribute('title', /Click to configure Input layout/);
+	await qButton.click();
+
+	const dialog = page.getByRole('dialog', { name: 'Configure input layout' });
+	await expect(dialog).toBeVisible();
+	await expect(
+		dialog.getByRole('combobox', { name: 'Keyboard topology', exact: true })
+	).toBeFocused();
+
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await expect(qButton).toBeFocused();
+
+	await qButton.click();
+	await expect(dialog).toBeVisible();
+	await dialog.getByLabel('ISO layouts on ANSI hardware').selectOption('shift');
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(qButton).toHaveCount(0);
+	const qKey = page.locator('.keyboard-preview__key[data-key-char="q"]');
+	await expect(qKey).not.toHaveAttribute('data-key-unreachable');
+});

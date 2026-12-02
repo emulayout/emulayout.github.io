@@ -86,7 +86,9 @@ the editor. Changing hardware preserves shared assignments; switching to ANSI re
 ISO assignment. Selecting a base again reseeds it for the selected hardware.
 
 Preserve positions is the default. Shared physical identities remain aligned. ISO's extra key
-has no ANSI counterpart, so the preview slashes it and explains the mismatch. Shift to fit maps
+has no ANSI counterpart, so the preview slashes it and explains the mismatch; clicking or activating
+that crossed-out key opens the Input layout modal directly on Keyboard topology (while non-topology
+unreachable keys remain non-interactive). Shift to fit maps
 that extra key onto ANSI's Z position and moves the remaining bottom row one key right. A full
 row's last key becomes unavailable; it never wraps or overwrites another key. Both policies
 apply through the same input translation used by Practice, Layout test area, catalog-card

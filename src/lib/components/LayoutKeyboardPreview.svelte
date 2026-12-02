@@ -47,6 +47,8 @@
 		typingPracticeLevelMap?: TypingPracticeLevelMap;
 		showFingerAssignments?: boolean;
 		horizontalAlignment?: 'start' | 'center';
+		/** Opens input-layout topology settings when clicking a crossed-out ISO/ANSI mismatch key. */
+		onConfigureTopologyMismatch?: () => void;
 	}
 
 	type PreviewKey = DisplayCell & { slot: string };
@@ -80,7 +82,8 @@
 		typingPracticeLevel = '5',
 		typingPracticeLevelMap = DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
 		showFingerAssignments = false,
-		horizontalAlignment = 'center'
+		horizontalAlignment = 'center',
+		onConfigureTopologyMismatch
 	}: Props = $props();
 	let keysElement: HTMLDivElement | null = $state(null);
 	let swapPathLayer = $state<KeyboardSwapPathLayer>(EMPTY_KEYBOARD_SWAP_PATH_LAYER);
@@ -163,14 +166,37 @@
 		return unreachableKeySet.has(key.toLowerCase());
 	}
 
+	function isTopologyMismatchKey(
+		key: PreviewKey,
+		assigned: boolean,
+		unreachable: boolean
+	): boolean {
+		return Boolean(onConfigureTopologyMismatch && assigned && unreachable && key.unavailableReason);
+	}
+
+	const hasInteractiveTopologyKey = $derived(
+		Boolean(onConfigureTopologyMismatch) &&
+			previewRows.some((row) =>
+				row.keys.some((key) => {
+					const assigned =
+						Boolean(key.char) &&
+						isTypingPracticeLevelKey(key, typingPracticeLevel, typingPracticeLevelMap);
+					return isTopologyMismatchKey(key, assigned, assigned && isUnreachableKey(key.char));
+				})
+			)
+	);
+
 	function keyTitle(
 		key: PreviewKey,
-		keyFeedback: LayoutKeyboardKeyFeedback | undefined
+		keyFeedback: LayoutKeyboardKeyFeedback | undefined,
+		topologyActionable = false
 	): string | undefined {
 		if (isUnreachableKey(key.char)) {
-			return key.unavailableReason
-				? `${key.unavailableReason} Words with this key are excluded from random lessons.`
-				: unreachableLayoutKeyTitle({ isThumb: isLayoutThumbKey(layout, key.char) });
+			if (key.unavailableReason) {
+				const base = `${key.unavailableReason} Words with this key are excluded from random lessons.`;
+				return topologyActionable ? `${base} Click to configure Input layout.` : base;
+			}
+			return unreachableLayoutKeyTitle({ isThumb: isLayoutThumbKey(layout, key.char) });
 		}
 		if (keyFeedback?.value) return `${key.char} emits ${keyFeedback.value}`;
 		return undefined;
@@ -233,46 +259,81 @@
 		Boolean(key.char) && isTypingPracticeLevelKey(key, typingPracticeLevel, typingPracticeLevelMap)}
 	{@const keyFeedback = assigned ? feedback.get(key.char) : undefined}
 	{@const unreachable = assigned && isUnreachableKey(key.char)}
-	<span
-		class="keyboard-preview__key"
-		class:keyboard-preview__key--ansi-thumb={Boolean(attrs.ansiThumb)}
-		class:keyboard-preview__key--chiral={keyFeedback?.kind === 'chiral'}
-		class:keyboard-preview__key--magic={keyFeedback?.kind === 'magic'}
-		class:keyboard-preview__key--repeat={keyFeedback?.kind === 'repeat'}
-		class:keyboard-preview__key--active={Boolean(keyFeedback?.active)}
-		class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
-		class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
-		class:keyboard-preview__key--unreachable={unreachable}
-		data-key-char={assigned ? key.char : undefined}
-		data-key-column={attrs.column}
-		data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
-		data-key-feedback={keyFeedback?.kind}
-		data-key-feedback-active={keyFeedback?.active ? 'true' : undefined}
-		data-key-home={highlightHomeKeys && isTypingPracticeHomeKey(key) ? 'true' : undefined}
-		data-key-next={assigned && isHighlightedKey(key.char) ? 'true' : undefined}
-		data-key-unreachable={unreachable ? 'true' : undefined}
-		title={assigned
-			? [
-					keyTitle(key, keyFeedback),
-					showFingerAssignments && fingerForSlot(layout, key.slot)
-						? FINGER_LABELS[fingerForSlot(layout, key.slot)!]
-						: ''
-				]
-					.filter(Boolean)
-					.join(' · ') || undefined
-			: undefined}
-		style={`${attrs.style ?? ''};${showFingerAssignments && fingerForSlot(layout, key.slot) ? `--assigned-finger-color: var(--finger-${fingerForSlot(layout, key.slot)});` : ''}`}
-		data-assigned-finger={showFingerAssignments && assigned
-			? fingerForSlot(layout, key.slot)
-			: undefined}
-	>
-		{#if assigned}{@render keyContent(key, keyFeedback)}{/if}
-	</span>
+	{@const topologyActionable = isTopologyMismatchKey(key, assigned, unreachable)}
+	{@const keyTitleText = assigned
+		? [
+				keyTitle(key, keyFeedback, topologyActionable),
+				showFingerAssignments && fingerForSlot(layout, key.slot)
+					? FINGER_LABELS[fingerForSlot(layout, key.slot)!]
+					: ''
+			]
+				.filter(Boolean)
+				.join(' · ') || undefined
+		: undefined}
+	{@const keyStyle = `${attrs.style ?? ''};${showFingerAssignments && fingerForSlot(layout, key.slot) ? `--assigned-finger-color: var(--finger-${fingerForSlot(layout, key.slot)});` : ''}`}
+	{#if topologyActionable}
+		<button
+			type="button"
+			class="keyboard-preview__key keyboard-preview__key--actionable"
+			class:keyboard-preview__key--ansi-thumb={Boolean(attrs.ansiThumb)}
+			class:keyboard-preview__key--chiral={keyFeedback?.kind === 'chiral'}
+			class:keyboard-preview__key--magic={keyFeedback?.kind === 'magic'}
+			class:keyboard-preview__key--repeat={keyFeedback?.kind === 'repeat'}
+			class:keyboard-preview__key--active={Boolean(keyFeedback?.active)}
+			class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
+			class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
+			class:keyboard-preview__key--unreachable={unreachable}
+			aria-haspopup="dialog"
+			aria-label={`Configure input layout for unavailable key ${key.char}`}
+			data-key-char={key.char}
+			data-key-column={attrs.column}
+			data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
+			data-key-feedback={keyFeedback?.kind}
+			data-key-feedback-active={keyFeedback?.active ? 'true' : undefined}
+			data-key-home={highlightHomeKeys && isTypingPracticeHomeKey(key) ? 'true' : undefined}
+			data-key-next={assigned && isHighlightedKey(key.char) ? 'true' : undefined}
+			data-key-unreachable="true"
+			title={keyTitleText}
+			style={keyStyle}
+			data-assigned-finger={showFingerAssignments ? fingerForSlot(layout, key.slot) : undefined}
+			onclick={() => onConfigureTopologyMismatch?.()}
+		>
+			{@render keyContent(key, keyFeedback)}
+		</button>
+	{:else}
+		<span
+			class="keyboard-preview__key"
+			class:keyboard-preview__key--ansi-thumb={Boolean(attrs.ansiThumb)}
+			class:keyboard-preview__key--chiral={keyFeedback?.kind === 'chiral'}
+			class:keyboard-preview__key--magic={keyFeedback?.kind === 'magic'}
+			class:keyboard-preview__key--repeat={keyFeedback?.kind === 'repeat'}
+			class:keyboard-preview__key--active={Boolean(keyFeedback?.active)}
+			class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
+			class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
+			class:keyboard-preview__key--unreachable={unreachable}
+			aria-hidden={hasInteractiveTopologyKey ? 'true' : undefined}
+			data-key-char={assigned ? key.char : undefined}
+			data-key-column={attrs.column}
+			data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
+			data-key-feedback={keyFeedback?.kind}
+			data-key-feedback-active={keyFeedback?.active ? 'true' : undefined}
+			data-key-home={highlightHomeKeys && isTypingPracticeHomeKey(key) ? 'true' : undefined}
+			data-key-next={assigned && isHighlightedKey(key.char) ? 'true' : undefined}
+			data-key-unreachable={unreachable ? 'true' : undefined}
+			title={keyTitleText}
+			style={keyStyle}
+			data-assigned-finger={showFingerAssignments && assigned
+				? fingerForSlot(layout, key.slot)
+				: undefined}
+		>
+			{#if assigned}{@render keyContent(key, keyFeedback)}{/if}
+		</span>
+	{/if}
 {/snippet}
 
 <div
 	class="keyboard-preview"
-	role="img"
+	role={hasInteractiveTopologyKey ? 'group' : 'img'}
 	aria-label={`${layout.name} keyboard preview${
 		showFingerAssignments
 			? '. Finger assignments: ' +
@@ -291,7 +352,7 @@
 	}`}
 	data-geometry={geometry}
 >
-	<div class="keyboard-preview__board" aria-hidden="true">
+	<div class="keyboard-preview__board" aria-hidden={hasInteractiveTopologyKey ? undefined : 'true'}>
 		<div
 			class="keyboard-preview__keys"
 			class:keyboard-preview__keys--start={horizontalAlignment === 'start'}
@@ -507,6 +568,36 @@
 			transparent calc(50% + 0.09rem)
 		);
 		pointer-events: none;
+	}
+
+	.keyboard-preview__key--actionable {
+		box-sizing: border-box;
+		margin: 0;
+		padding: 0;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			transform 0.15s ease;
+	}
+
+	.keyboard-preview__key--actionable:hover {
+		border-color: var(--typing-practice-incorrect);
+		transform: translateY(-1px);
+	}
+
+	.keyboard-preview__key--actionable:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.keyboard-preview__key--actionable {
+			transition: border-color 0.15s ease;
+		}
+
+		.keyboard-preview__key--actionable:hover {
+			transform: none;
+		}
 	}
 
 	.keyboard-preview__magic-icon {

@@ -32,11 +32,18 @@
 	interface Props {
 		open: boolean;
 		config: KeyboardInputConfig;
+		initialFocusSelector?: string;
 		onClose: () => void;
 		onSave: (config: KeyboardInputConfig) => void;
 	}
 
-	let { open, config, onClose, onSave }: Props = $props();
+	let {
+		open,
+		config,
+		initialFocusSelector = '#keyboard-input-base',
+		onClose,
+		onSave
+	}: Props = $props();
 	const hintsButtonLabel = $derived(uiPrefs.hintsEnabled ? 'Hide help hints' : 'Show help hints');
 	const purposeHint =
 		'Tell Emulayout which characters your physical keys send. This lets typing practice and layout test areas translate them correctly to the layout you are testing.';
@@ -104,7 +111,7 @@
 	{onClose}
 	labelledBy="keyboard-input-config-title"
 	panelClass="max-w-5xl max-h-[calc(100dvh-2rem)]"
-	initialFocusSelector="#keyboard-input-base"
+	{initialFocusSelector}
 >
 	<ModalHeader titleId="keyboard-input-config-title" title="Configure input layout" {onClose}>
 		{#snippet actions()}

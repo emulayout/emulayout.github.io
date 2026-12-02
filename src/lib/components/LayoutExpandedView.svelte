@@ -148,6 +148,7 @@
 	let anglemodTransformActive = $state(false);
 	let layoutInputHistory = $state('');
 	let practiceLevel = $state<TypingPracticeLevel>('5');
+	let testInputConfigControl = $state<KeyboardInputConfigControl | undefined>(undefined);
 	const sharedLesson = new SharedTypingPracticeLesson();
 	const testDisplayOptions = $derived(uiPrefs.layoutTestAreaDisplayOptions);
 	const titleId = $derived(`layout-expand-title-${layout.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`);
@@ -457,7 +458,7 @@
 		{#if keyboardHeaderStart}
 			{@render keyboardHeaderStart()}
 		{/if}
-		<KeyboardInputConfigControl />
+		<KeyboardInputConfigControl bind:this={testInputConfigControl} />
 	</div>
 {/snippet}
 
@@ -656,6 +657,8 @@
 							aside={keyboardAside}
 							belowKeyboard={keyboardBelow}
 							mappings={keyboardMappings}
+							onConfigureTopologyMismatch={() =>
+								testInputConfigControl?.openModal('#keyboard-input-topology')}
 						/>
 					</div>
 				{:else if resolvedSection === 'feel'}

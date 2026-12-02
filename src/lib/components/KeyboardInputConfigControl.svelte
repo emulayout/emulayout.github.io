@@ -14,11 +14,18 @@
 	let { responsiveLabel = false }: Props = $props();
 	let open = $state(false);
 	let showTooltip = $state(false);
+	let modalInitialFocusSelector = $state('#keyboard-input-base');
 	let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
 	const smUp = new MediaQuery(`(min-width: ${TAILWIND_BREAKPOINTS.sm}px)`);
 	const tooltipId = `keyboard-input-config-tooltip-${crypto.randomUUID()}`;
 	const label = $derived(`Input layout: ${keyboardInputControlLabel(keyboardInputStore.config)}`);
 	const iconOnly = $derived(responsiveLabel && !smUp.current);
+
+	export function openModal(initialFocusSelector = '#keyboard-input-base') {
+		closeTooltip();
+		modalInitialFocusSelector = initialFocusSelector;
+		open = true;
+	}
 
 	function openTooltip() {
 		if (iconOnly && !open) showTooltip = true;
@@ -53,10 +60,7 @@
 	onfocus={openTooltip}
 	onblur={closeTooltip}
 	onkeydown={handleKeydown}
-	onclick={() => {
-		closeTooltip();
-		open = true;
-	}}
+	onclick={() => openModal()}
 >
 	<svg
 		viewBox="0 0 24 24"
@@ -85,6 +89,7 @@
 <KeyboardInputConfigModal
 	{open}
 	config={keyboardInputStore.config}
+	initialFocusSelector={modalInitialFocusSelector}
 	onClose={() => (open = false)}
 	onSave={(config) => {
 		keyboardInputStore.setConfig(config);

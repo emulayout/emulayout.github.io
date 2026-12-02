@@ -143,6 +143,7 @@
 	const session = $derived(sharedLesson.toFeelSession(lessonPlans));
 	let lessonModalOpen = $state(false);
 	let focusWordBank = $state(false);
+	let inputConfigControl = $state<KeyboardInputConfigControl | undefined>(undefined);
 	function openLessonModal(targetWordBank = false) {
 		focusWordBank = targetWordBank;
 		lessonModalOpen = true;
@@ -835,13 +836,14 @@
 			belowKeyboard={keyboardBelow}
 			mappings={keyboardMappings}
 			onWidthChange={onWorkspaceWidthChange}
+			onConfigureTopologyMismatch={() => inputConfigControl?.openModal('#keyboard-input-topology')}
 		>
 			{#snippet header()}
 				<div class="layout-feel-header-lead">
 					{#if keyboardHeaderStart}
 						{@render keyboardHeaderStart()}
 					{/if}
-					<KeyboardInputConfigControl />
+					<KeyboardInputConfigControl bind:this={inputConfigControl} />
 				</div>
 			{/snippet}
 			{#snippet options()}
