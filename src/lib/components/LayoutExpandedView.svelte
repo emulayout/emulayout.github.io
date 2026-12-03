@@ -43,6 +43,7 @@
 		applyAnglemodToDisplayRows,
 		computeDisplayRows,
 		displayRowsToString,
+		getAnglemodBottomRowSlots,
 		type DisplayCell
 	} from '$lib/layoutDisplay';
 	import type { KeyboardWidthTerms } from '$lib/keyboardInputConfig';
@@ -58,6 +59,10 @@
 	import { buildCyanophagePlaygroundUrl } from '$lib/cyanophage';
 	import { creatorEditSearchFromLayout } from '$lib/layoutCreatorUrl';
 	import type { LayoutDetailSection } from '$lib/layoutDetailTabs';
+	import {
+		EMPTY_PRACTICE_KEY_MODIFICATIONS,
+		type PracticeKeyModificationsUrlState
+	} from '$lib/typingPracticeKeySwaps';
 	import type { TypingPracticeLessonSettings } from '$lib/typingPracticeText';
 	import { SharedTypingPracticeLesson } from '$lib/typingPracticeLesson.svelte';
 	import { uiPrefs } from '$lib/uiPrefs.svelte';
@@ -75,6 +80,10 @@
 		onActiveSectionChange: (section: LayoutDetailSection) => void;
 		practiceLesson?: TypingPracticeLessonSettings;
 		onPracticeLessonChange?: (lesson: TypingPracticeLessonSettings) => void;
+		practiceKeyModifications?: PracticeKeyModificationsUrlState;
+		onPracticeKeyModificationsChange?: (state: PracticeKeyModificationsUrlState) => void;
+		anglemodTransformActive?: boolean;
+		onAnglemodTransformChange?: (active: boolean) => void;
 		/** Creator preview: show-page chrome without catalog stats or akl.gg. */
 		localPreview?: boolean;
 		statsUnavailableDetail?: string;
@@ -116,6 +125,10 @@
 		onActiveSectionChange,
 		practiceLesson,
 		onPracticeLessonChange,
+		practiceKeyModifications,
+		onPracticeKeyModificationsChange,
+		anglemodTransformActive,
+		onAnglemodTransformChange,
 		localPreview = false,
 		statsUnavailableDetail,
 		summaryFooter,
@@ -145,10 +158,43 @@
 	let showMana2 = $state(false);
 	let analyzerPrefsInitialized = $state(false);
 	let summaryStatsAnalyzer = $state<StatsAnalyzer>(CMINI_ANALYZER);
-	let anglemodTransformActive = $state(false);
+	let localAnglemodTransformActive = $state(false);
 	let layoutInputHistory = $state('');
 	let practiceLevel = $state<TypingPracticeLevel>('5');
+	let localPracticeKeyModifications = $state<PracticeKeyModificationsUrlState>(
+		EMPTY_PRACTICE_KEY_MODIFICATIONS
+	);
 	let testInputConfigControl = $state<KeyboardInputConfigControl | undefined>(undefined);
+	const resolvedAnglemodActive = $derived(anglemodTransformActive ?? localAnglemodTransformActive);
+	const resolvedPracticeKeyModifications = $derived(
+		practiceKeyModifications ?? localPracticeKeyModifications
+	);
+
+	function updateAnglemodTransform(active: boolean) {
+		if (onAnglemodTransformChange) {
+			onAnglemodTransformChange(active);
+		} else {
+			localAnglemodTransformActive = active;
+		}
+	}
+
+	function updatePracticeKeyModifications(next: PracticeKeyModificationsUrlState) {
+		if (onPracticeKeyModificationsChange) {
+			onPracticeKeyModificationsChange(next);
+		} else {
+			localPracticeKeyModifications = next;
+		}
+	}
+
+	$effect(() => {
+		if (
+			keyboard &&
+			(Object.keys(resolvedPracticeKeyModifications.origins).length > 0 ||
+				resolvedPracticeKeyModifications.disabled)
+		) {
+			updatePracticeKeyModifications(EMPTY_PRACTICE_KEY_MODIFICATIONS);
+		}
+	});
 	const sharedLesson = new SharedTypingPracticeLesson();
 	const testDisplayOptions = $derived(uiPrefs.layoutTestAreaDisplayOptions);
 	const titleId = $derived(`layout-expand-title-${layout.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`);
@@ -177,8 +223,9 @@
 		localPreview && activeSection === 'stats' ? 'practice' : activeSection
 	);
 	const baseDisplayRows = $derived(computeDisplayRows(layout, resolvedGeometry));
+	const anglemodBottomRowSlots = $derived(getAnglemodBottomRowSlots(baseDisplayRows));
 	const displayRows = $derived.by((): DisplayCell[][] => {
-		if (!anglemodTransformActive) return baseDisplayRows;
+		if (!resolvedAnglemodActive) return baseDisplayRows;
 		return applyAnglemodToDisplayRows(baseDisplayRows);
 	});
 	const displayValue = $derived(displayRowsToString(displayRows));
@@ -260,7 +307,7 @@
 			: []
 	);
 	const colemakCampUrl = $derived(
-		createColemakCampURLFromKeyMap(testKeyMaps.keyMap, resolvedGeometry, anglemodTransformActive)
+		createColemakCampURLFromKeyMap(testKeyMaps.keyMap, resolvedGeometry, resolvedAnglemodActive)
 	);
 	const aklUrl = $derived(createCminibrowserLayoutURL(layout.name));
 	const cyanophageUrl = $derived(
@@ -269,7 +316,7 @@
 			resolvedGeometry,
 			displayValue,
 			layout.cyanophageThumb ?? 'l',
-			{ preferDisplay: anglemodTransformActive, anglemod: anglemodTransformActive }
+			{ preferDisplay: resolvedAnglemodActive, anglemod: resolvedAnglemodActive }
 		)
 	);
 	const statsOptionsTitleId = $derived(`${titleId}-stats-options`);
@@ -502,9 +549,9 @@
 		{inputProfile}
 		{disabledMappingIds}
 		{onDisabledMappingIdsChange}
-		{anglemodTransformActive}
+		anglemodTransformActive={resolvedAnglemodActive}
 		showAnglemodAction
-		onAnglemodTransformChange={(active) => (anglemodTransformActive = active)}
+		onAnglemodTransformChange={updateAnglemodTransform}
 		variant="summary"
 		allowLikes={!localPreview}
 		statsUnavailableDetail={localPreview ? statsUnavailableDetail : undefined}
@@ -523,7 +570,7 @@
 				<!-- Dynamic absolute URL; SvelteKit resolve() is only typed for app routes. -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a href={cyanophageUrl} target="_blank" rel="noopener noreferrer">
-					View in Cyanophage ({geometryLabel(resolvedGeometry)}{anglemodTransformActive
+					View in Cyanophage ({geometryLabel(resolvedGeometry)}{resolvedAnglemodActive
 						? ', Anglemod'
 						: ''})
 					<span aria-hidden="true">↗</span>
@@ -539,7 +586,7 @@
 				<!-- Dynamic absolute URL; SvelteKit resolve() is only typed for app routes. -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a href={colemakCampUrl} target="_blank" rel="noopener noreferrer">
-					More practice on Colemak Camp ({geometryLabel(resolvedGeometry)}{anglemodTransformActive
+					More practice on Colemak Camp ({geometryLabel(resolvedGeometry)}{resolvedAnglemodActive
 						? ', Anglemod'
 						: ''})
 					<span aria-hidden="true">↗</span>
@@ -600,6 +647,8 @@
 							{layout}
 							geometry={resolvedGeometry}
 							rows={displayRows}
+							baseRows={baseDisplayRows}
+							anglemodActive={resolvedAnglemodActive}
 							keyMaps={testKeyMaps}
 							{inputProfile}
 							{disabledMappingIds}
@@ -616,6 +665,13 @@
 							{keyboardBelow}
 							{keyboardMappings}
 							{showKeyboardMappings}
+							practiceKeyOrigins={keyboard ? undefined : resolvedPracticeKeyModifications.origins}
+							practiceKeyModificationsDisabled={keyboard
+								? false
+								: resolvedPracticeKeyModifications.disabled}
+							onPracticeKeyModificationsChange={keyboard
+								? undefined
+								: updatePracticeKeyModifications}
 						/>
 					</div>
 				{:else if resolvedSection === 'test'}
@@ -659,6 +715,8 @@
 							mappings={keyboardMappings}
 							onConfigureTopologyMismatch={() =>
 								testInputConfigControl?.openModal('#keyboard-input-topology')}
+							anglemodActive={resolvedAnglemodActive}
+							anglemodSlots={anglemodBottomRowSlots}
 						/>
 					</div>
 				{:else if resolvedSection === 'feel'}
@@ -672,6 +730,8 @@
 							{layout}
 							geometry={resolvedGeometry}
 							rows={displayRows}
+							anglemodActive={resolvedAnglemodActive}
+							anglemodSlots={anglemodBottomRowSlots}
 							keyMaps={testKeyMaps}
 							{inputProfile}
 							{disabledMappingIds}

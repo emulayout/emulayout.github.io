@@ -516,6 +516,38 @@ export function removeAnglemodFromDisplayRows(rows: DisplayCell[][]): DisplayCel
 	return rotateBottomRowLeftHandCells(rows, 'right');
 }
 
+/** Return the 5 bottom-row left-hand physical slots rotated by Anglemod, or `[]` if unavailable. */
+export function getAnglemodBottomRowSlots(rows: readonly (readonly DisplayCell[])[]): string[] {
+	if (rows.length <= 2) return [];
+	const slots: string[] = [];
+	for (const cell of rows[2]) {
+		if (cell.slot !== null) slots.push(cell.slot);
+	}
+	return slots.length >= SPLIT_COL ? slots.slice(0, SPLIT_COL) : [];
+}
+
+/** Map a physical display slot to the logical (un-anglemodded) slot occupying it during Anglemod. */
+export function logicalSlotForAnglemodDisplaySlot(
+	displaySlot: string,
+	anglemodSlots: readonly string[]
+): string {
+	if (anglemodSlots.length < SPLIT_COL) return displaySlot;
+	const index = anglemodSlots.indexOf(displaySlot);
+	if (index === -1) return displaySlot;
+	return anglemodSlots[(index + 1) % SPLIT_COL];
+}
+
+/** Map a logical (un-anglemodded) slot to its current display slot while Anglemod is active. */
+export function displaySlotForAnglemodLogicalSlot(
+	logicalSlot: string,
+	anglemodSlots: readonly string[]
+): string {
+	if (anglemodSlots.length < SPLIT_COL) return logicalSlot;
+	const index = anglemodSlots.indexOf(logicalSlot);
+	if (index === -1) return logicalSlot;
+	return anglemodSlots[(index + SPLIT_COL - 1) % SPLIT_COL];
+}
+
 export function displayRowsToString(rows: DisplayCell[][]): string {
 	return rows.map((row) => row.map((c) => c.char).join('')).join('\n');
 }

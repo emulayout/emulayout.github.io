@@ -49,13 +49,38 @@
 		horizontalAlignment?: 'start' | 'center';
 		/** Opens input-layout topology settings when clicking a crossed-out ISO/ANSI mismatch key. */
 		onConfigureTopologyMismatch?: () => void;
+		/** Enables dragging keycaps between slots to swap or move keys in practice mode. */
+		onSwapKeys?: (fromSlot: string, toSlot: string) => void;
+		/** Slots currently holding a different key than the base layout. */
+		modifiedSlots?: ReadonlySet<string>;
+		/** Slots highlighted from hovering or focusing an item in the Modifications list. */
+		highlightedSlots?: ReadonlySet<string>;
+		anglemodActive?: boolean;
+		anglemodSlots?: readonly string[];
 	}
 
 	type PreviewKey = DisplayCell & { slot: string };
 	type PreviewSlot = {
 		column: number;
 		key?: PreviewKey;
+		emptySlot?: string;
 	};
+	type PendingKeyDrag = {
+		slot: string;
+		char: string;
+		pointerId: number;
+		startX: number;
+		startY: number;
+	};
+	type ActiveKeyDrag = {
+		slot: string;
+		char: string;
+		pointerId: number;
+		clientX: number;
+		clientY: number;
+	};
+	const DRAG_THRESHOLD_PX = 5;
+	const EMPTY_MODIFIED_SLOTS: ReadonlySet<string> = new Set();
 	type PreviewThumbKey = {
 		column: number;
 		key: PreviewKey;
@@ -83,10 +108,25 @@
 		typingPracticeLevelMap = DEFAULT_TYPING_PRACTICE_LEVEL_MAP,
 		showFingerAssignments = false,
 		horizontalAlignment = 'center',
-		onConfigureTopologyMismatch
+		onConfigureTopologyMismatch,
+		onSwapKeys,
+		modifiedSlots = EMPTY_MODIFIED_SLOTS,
+		highlightedSlots = EMPTY_MODIFIED_SLOTS,
+		anglemodActive = false,
+		anglemodSlots = []
 	}: Props = $props();
 	let keysElement: HTMLDivElement | null = $state(null);
 	let swapPathLayer = $state<KeyboardSwapPathLayer>(EMPTY_KEYBOARD_SWAP_PATH_LAYER);
+	let pendingDrag = $state<PendingKeyDrag | null>(null);
+	let activeDrag = $state<ActiveKeyDrag | null>(null);
+	let dropTargetSlot = $state<string | null>(null);
+	let suppressNextClick = false;
+	const ANGLEMOD_ARC_DURATION_MS = 580;
+	const ANGLEMOD_SLIDE_DURATION_MS = 500;
+	let previousAnglemodActive: boolean | undefined = undefined;
+	let anglemodAnimationGeneration = 0;
+	let anglemodOverflowElement: HTMLElement | null = null;
+	let runningAnglemodAnimations: { animation: Animation; element?: HTMLElement }[] = [];
 	const orthoGeometry = $derived(geometry === 'column-stagger');
 	const highlightedKeySet = $derived(new Set(highlightedKeys.map((key) => key.toLowerCase())));
 	const unreachableKeySet = $derived(new Set(unreachableKeys.map((key) => key.toLowerCase())));
@@ -123,13 +163,31 @@
 				: new Map(
 						keys.map((key) => [key.displayColumn ?? Number(key.slot.split(',')[1]), key] as const)
 					);
-			const leftSlots = Array.from({ length: 5 - minDisplayColumn }, (_, index) => ({
-				column: index + minDisplayColumn,
-				key: keyByColumn.get(index + minDisplayColumn)
-			}));
+			const emptySlotByColumn = thumbs
+				? new Map<number, string>()
+				: new Map(
+						slottedCells
+							.filter((cell) => !cell.char)
+							.map(
+								(cell) =>
+									[cell.displayColumn ?? Number(cell.slot.split(',')[1]), cell.slot] as const
+							)
+					);
+			const leftSlots = Array.from({ length: 5 - minDisplayColumn }, (_, index) => {
+				const column = index + minDisplayColumn;
+				return {
+					column,
+					key: keyByColumn.get(column),
+					emptySlot: emptySlotByColumn.get(column)
+				};
+			});
 			const rightSlots = Array.from({ length: rightSlotCount }, (_, index) => {
 				const column = index + 5;
-				return { column, key: keyByColumn.get(column) };
+				return {
+					column,
+					key: keyByColumn.get(column),
+					emptySlot: emptySlotByColumn.get(column)
+				};
 			});
 			const ansiThumbKeys = [
 				...thumbTargetColumns('left', leftKeys.length).map((column, index) => ({
@@ -173,6 +231,113 @@
 	): boolean {
 		return Boolean(onConfigureTopologyMismatch && assigned && unreachable && key.unavailableReason);
 	}
+
+	function resolveDropTarget(clientX: number, clientY: number, sourceSlot: string): string | null {
+		if (typeof document === 'undefined' || !keysElement) return null;
+		const hit = document.elementFromPoint(clientX, clientY);
+		const target = hit?.closest<HTMLElement>('[data-drop-slot]');
+		if (!target || !keysElement.contains(target)) return null;
+		const slot = target.dataset.dropSlot ?? null;
+		return slot && slot !== sourceSlot ? slot : null;
+	}
+
+	function clearDragState() {
+		pendingDrag = null;
+		activeDrag = null;
+		dropTargetSlot = null;
+	}
+
+	function handleKeyPointerDown(event: PointerEvent, key: PreviewKey) {
+		if (!onSwapKeys || event.button !== 0 || event.isPrimary === false) return;
+		pendingDrag = {
+			slot: key.slot,
+			char: key.char,
+			pointerId: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY
+		};
+	}
+
+	$effect(() => {
+		if (!pendingDrag && !activeDrag) return;
+		if (!onSwapKeys) {
+			clearDragState();
+			return;
+		}
+
+		const handlePointerMove = (event: PointerEvent) => {
+			if (activeDrag) {
+				if (event.pointerId !== activeDrag.pointerId) return;
+				activeDrag = {
+					...activeDrag,
+					clientX: event.clientX,
+					clientY: event.clientY
+				};
+				dropTargetSlot = resolveDropTarget(event.clientX, event.clientY, activeDrag.slot);
+				return;
+			}
+			if (!pendingDrag || event.pointerId !== pendingDrag.pointerId) return;
+			const distance = Math.hypot(
+				event.clientX - pendingDrag.startX,
+				event.clientY - pendingDrag.startY
+			);
+			if (distance < DRAG_THRESHOLD_PX) return;
+			activeDrag = {
+				slot: pendingDrag.slot,
+				char: pendingDrag.char,
+				pointerId: pendingDrag.pointerId,
+				clientX: event.clientX,
+				clientY: event.clientY
+			};
+			pendingDrag = null;
+			dropTargetSlot = resolveDropTarget(event.clientX, event.clientY, activeDrag.slot);
+		};
+
+		const finishDrag = (event: PointerEvent, commit: boolean) => {
+			if (activeDrag) {
+				if (event.pointerId !== activeDrag.pointerId) return;
+				const sourceSlot = activeDrag.slot;
+				const resolvedTarget = commit
+					? (resolveDropTarget(event.clientX, event.clientY, sourceSlot) ?? dropTargetSlot)
+					: null;
+				suppressNextClick = true;
+				window.setTimeout(() => {
+					suppressNextClick = false;
+				}, 0);
+				clearDragState();
+				if (commit && resolvedTarget) {
+					onSwapKeys(sourceSlot, resolvedTarget);
+				}
+				return;
+			}
+			if (pendingDrag && event.pointerId === pendingDrag.pointerId) {
+				pendingDrag = null;
+			}
+		};
+
+		const handlePointerUp = (event: PointerEvent) => finishDrag(event, true);
+		const handlePointerCancel = (event: PointerEvent) => finishDrag(event, false);
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			if (activeDrag) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+			clearDragState();
+		};
+
+		window.addEventListener('pointermove', handlePointerMove);
+		window.addEventListener('pointerup', handlePointerUp);
+		window.addEventListener('pointercancel', handlePointerCancel);
+		window.addEventListener('keydown', handleKeyDown, true);
+
+		return () => {
+			window.removeEventListener('pointermove', handlePointerMove);
+			window.removeEventListener('pointerup', handlePointerUp);
+			window.removeEventListener('pointercancel', handlePointerCancel);
+			window.removeEventListener('keydown', handleKeyDown, true);
+		};
+	});
 
 	const hasInteractiveTopologyKey = $derived(
 		Boolean(onConfigureTopologyMismatch) &&
@@ -235,6 +400,188 @@
 			window.removeEventListener('resize', scheduleUpdate);
 		};
 	});
+
+	function cancelAnglemodAnimations() {
+		anglemodAnimationGeneration += 1;
+		for (const entry of runningAnglemodAnimations) {
+			entry.animation.cancel();
+			if (entry.element) entry.element.style.zIndex = '';
+		}
+		runningAnglemodAnimations = [];
+		if (anglemodOverflowElement) {
+			anglemodOverflowElement.style.overflow = '';
+			anglemodOverflowElement = null;
+		}
+	}
+
+	function playAnglemodArcAnimation(
+		arcElement: HTMLElement,
+		sourceRect: DOMRect,
+		targetRect: DOMRect,
+		direction: 'over' | 'under',
+		generation: number,
+		onSettled: () => void
+	) {
+		const dx = sourceRect.left - targetRect.left;
+		const dy = sourceRect.top - targetRect.top;
+		const liftY = Math.round(targetRect.height * 0.85);
+		const sign = direction === 'over' ? -1 : 1;
+		const peakScale = direction === 'over' ? 1.08 : 0.96;
+		const settleScale = direction === 'over' ? 1.03 : 0.98;
+		arcElement.style.zIndex = direction === 'over' ? '5' : '1';
+		const animation = arcElement.animate(
+			[
+				{ transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 0 },
+				{
+					transform: `translate(${dx * 0.72}px, ${dy + sign * liftY}px) scale(${peakScale})`,
+					offset: 0.25
+				},
+				{
+					transform: `translate(${dx * 0.36}px, ${dy + sign * liftY * 1.12}px) scale(${peakScale})`,
+					offset: 0.55
+				},
+				{
+					transform: `translate(${dx * 0.08}px, ${dy + sign * liftY * 0.45}px) scale(${settleScale})`,
+					offset: 0.82
+				},
+				{ transform: 'translate(0px, 0px) scale(1)', offset: 1 }
+			],
+			{ duration: ANGLEMOD_ARC_DURATION_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+		);
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			if (generation !== anglemodAnimationGeneration) return;
+			arcElement.style.zIndex = '';
+			onSettled();
+		};
+		animation.onfinish = finish;
+		animation.oncancel = finish;
+		runningAnglemodAnimations.push({ animation, element: arcElement });
+	}
+
+	function playAnglemodSlideAnimation(
+		slideElement: HTMLElement,
+		sourceRect: DOMRect,
+		targetRect: DOMRect,
+		zIndex: string,
+		generation: number,
+		onSettled: () => void
+	) {
+		const dx = sourceRect.left - targetRect.left;
+		const dy = sourceRect.top - targetRect.top;
+		if (zIndex) slideElement.style.zIndex = zIndex;
+		const animation = slideElement.animate(
+			[{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }],
+			{ duration: ANGLEMOD_SLIDE_DURATION_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+		);
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			if (generation !== anglemodAnimationGeneration) return;
+			slideElement.style.zIndex = '';
+			onSettled();
+		};
+		animation.onfinish = finish;
+		animation.oncancel = finish;
+		runningAnglemodAnimations.push({
+			animation,
+			element: zIndex ? slideElement : undefined
+		});
+	}
+
+	$effect(() => {
+		const activated = anglemodActive;
+		const slots = anglemodSlots;
+		const container = keysElement;
+		if (previousAnglemodActive === undefined) {
+			previousAnglemodActive = activated;
+			return;
+		}
+		if (previousAnglemodActive === activated) return;
+		previousAnglemodActive = activated;
+
+		if (slots.length < 5 || !container || typeof window === 'undefined') {
+			return;
+		}
+
+		let disposed = false;
+		void tick().then(() => {
+			if (disposed) return;
+			cancelAnglemodAnimations();
+			const generation = anglemodAnimationGeneration;
+			const elements = slots
+				.slice(0, 5)
+				.map((slot) => container.querySelector<HTMLElement>(`[data-key-slot="${slot}"]`));
+			if (elements.some((element) => !element || typeof element.animate !== 'function')) {
+				return;
+			}
+			const resolvedElements = elements as HTMLElement[];
+			const rects = resolvedElements.map((element) => element.getBoundingClientRect());
+			let remaining = 5;
+			const onSettled = () => {
+				if (generation !== anglemodAnimationGeneration) return;
+				remaining -= 1;
+				if (remaining <= 0 && anglemodOverflowElement) {
+					anglemodOverflowElement.style.overflow = '';
+					anglemodOverflowElement = null;
+				}
+			};
+			if (!activated) {
+				const previewContainer = container.closest<HTMLElement>('.keyboard-preview');
+				if (previewContainer && previewContainer.scrollWidth <= previewContainer.clientWidth + 1) {
+					previewContainer.style.overflow = 'visible';
+					anglemodOverflowElement = previewContainer;
+				}
+			}
+			if (activated) {
+				for (let i = 0; i < 4; i++) {
+					playAnglemodSlideAnimation(
+						resolvedElements[i],
+						rects[i + 1],
+						rects[i],
+						'',
+						generation,
+						onSettled
+					);
+				}
+				playAnglemodArcAnimation(
+					resolvedElements[4],
+					rects[0],
+					rects[4],
+					'over',
+					generation,
+					onSettled
+				);
+			} else {
+				for (let i = 1; i < 5; i++) {
+					playAnglemodSlideAnimation(
+						resolvedElements[i],
+						rects[i - 1],
+						rects[i],
+						'2',
+						generation,
+						onSettled
+					);
+				}
+				playAnglemodArcAnimation(
+					resolvedElements[0],
+					rects[4],
+					rects[0],
+					'under',
+					generation,
+					onSettled
+				);
+			}
+		});
+
+		return () => {
+			disposed = true;
+			cancelAnglemodAnimations();
+		};
+	});
 </script>
 
 {#snippet keyContent(key: PreviewKey, keyFeedback: LayoutKeyboardKeyFeedback | undefined)}
@@ -260,6 +607,12 @@
 	{@const keyFeedback = assigned ? feedback.get(key.char) : undefined}
 	{@const unreachable = assigned && isUnreachableKey(key.char)}
 	{@const topologyActionable = isTopologyMismatchKey(key, assigned, unreachable)}
+	{@const draggable = Boolean(onSwapKeys) && assigned}
+	{@const dropTargetEnabled = Boolean(onSwapKeys) && (typingPracticeLevel === '5' || assigned)}
+	{@const dragging = activeDrag?.slot === key.slot}
+	{@const dropTarget = dropTargetSlot === key.slot}
+	{@const modified = assigned && modifiedSlots.has(key.slot)}
+	{@const slotHighlighted = highlightedSlots.has(key.slot)}
 	{@const keyTitleText = assigned
 		? [
 				keyTitle(key, keyFeedback, topologyActionable),
@@ -283,9 +636,18 @@
 			class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
 			class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
 			class:keyboard-preview__key--unreachable={unreachable}
+			class:keyboard-preview__key--draggable={draggable}
+			class:keyboard-preview__key--dragging={dragging}
+			class:keyboard-preview__key--drop-target={dropTarget}
+			class:keyboard-preview__key--modified={modified}
+			class:keyboard-preview__key--highlighted-slot={slotHighlighted}
 			aria-haspopup="dialog"
 			aria-label={`Configure input layout for unavailable key ${key.char}`}
 			data-key-char={key.char}
+			data-key-slot={key.slot}
+			data-drop-slot={dropTargetEnabled ? key.slot : undefined}
+			data-key-modified={modified ? 'true' : undefined}
+			data-key-mod-highlighted={slotHighlighted ? 'true' : undefined}
 			data-key-column={attrs.column}
 			data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
 			data-key-feedback={keyFeedback?.kind}
@@ -296,7 +658,14 @@
 			title={keyTitleText}
 			style={keyStyle}
 			data-assigned-finger={showFingerAssignments ? fingerForSlot(layout, key.slot) : undefined}
-			onclick={() => onConfigureTopologyMismatch?.()}
+			onpointerdown={draggable ? (event) => handleKeyPointerDown(event, key) : undefined}
+			onclick={() => {
+				if (suppressNextClick) {
+					suppressNextClick = false;
+					return;
+				}
+				onConfigureTopologyMismatch?.();
+			}}
 		>
 			{@render keyContent(key, keyFeedback)}
 		</button>
@@ -311,8 +680,17 @@
 			class:keyboard-preview__key--home={highlightHomeKeys && isTypingPracticeHomeKey(key)}
 			class:keyboard-preview__key--next={assigned && isHighlightedKey(key.char)}
 			class:keyboard-preview__key--unreachable={unreachable}
+			class:keyboard-preview__key--draggable={draggable}
+			class:keyboard-preview__key--dragging={dragging}
+			class:keyboard-preview__key--drop-target={dropTarget}
+			class:keyboard-preview__key--modified={modified}
+			class:keyboard-preview__key--highlighted-slot={slotHighlighted}
 			aria-hidden={hasInteractiveTopologyKey ? 'true' : undefined}
 			data-key-char={assigned ? key.char : undefined}
+			data-key-slot={key.slot}
+			data-drop-slot={dropTargetEnabled ? key.slot : undefined}
+			data-key-modified={modified ? 'true' : undefined}
+			data-key-mod-highlighted={slotHighlighted ? 'true' : undefined}
 			data-key-column={attrs.column}
 			data-thumb-column={attrs.ansiThumb ? attrs.column : undefined}
 			data-key-feedback={keyFeedback?.kind}
@@ -325,6 +703,7 @@
 			data-assigned-finger={showFingerAssignments && assigned
 				? fingerForSlot(layout, key.slot)
 				: undefined}
+			onpointerdown={draggable ? (event) => handleKeyPointerDown(event, key) : undefined}
 		>
 			{#if assigned}{@render keyContent(key, keyFeedback)}{/if}
 		</span>
@@ -389,7 +768,25 @@
 								{#if slot.key}
 									{@render previewKey(slot.key, { column: slot.column })}
 								{:else}
-									<span class="keyboard-preview__key-placeholder" data-key-column={slot.column}
+									{@const placeholderDropSlot =
+										!row.thumbs && onSwapKeys && typingPracticeLevel === '5'
+											? slot.emptySlot
+											: undefined}
+									{@const placeholderHighlighted = Boolean(
+										slot.emptySlot && highlightedSlots.has(slot.emptySlot)
+									)}
+									<span
+										class="keyboard-preview__key-placeholder"
+										class:keyboard-preview__key-placeholder--drop-ready={Boolean(
+											activeDrag && placeholderDropSlot
+										)}
+										class:keyboard-preview__key-placeholder--drop-target={Boolean(
+											placeholderDropSlot && dropTargetSlot === placeholderDropSlot
+										)}
+										class:keyboard-preview__key-placeholder--highlighted-slot={placeholderHighlighted}
+										data-key-column={slot.column}
+										data-drop-slot={placeholderDropSlot}
+										data-key-mod-highlighted={placeholderHighlighted ? 'true' : undefined}
 									></span>
 								{/if}
 							{/each}
@@ -399,7 +796,25 @@
 								{#if slot.key}
 									{@render previewKey(slot.key, { column: slot.column })}
 								{:else}
-									<span class="keyboard-preview__key-placeholder" data-key-column={slot.column}
+									{@const placeholderDropSlot =
+										!row.thumbs && onSwapKeys && typingPracticeLevel === '5'
+											? slot.emptySlot
+											: undefined}
+									{@const placeholderHighlighted = Boolean(
+										slot.emptySlot && highlightedSlots.has(slot.emptySlot)
+									)}
+									<span
+										class="keyboard-preview__key-placeholder"
+										class:keyboard-preview__key-placeholder--drop-ready={Boolean(
+											activeDrag && placeholderDropSlot
+										)}
+										class:keyboard-preview__key-placeholder--drop-target={Boolean(
+											placeholderDropSlot && dropTargetSlot === placeholderDropSlot
+										)}
+										class:keyboard-preview__key-placeholder--highlighted-slot={placeholderHighlighted}
+										data-key-column={slot.column}
+										data-drop-slot={placeholderDropSlot}
+										data-key-mod-highlighted={placeholderHighlighted ? 'true' : undefined}
 									></span>
 								{/if}
 							{/each}
@@ -432,6 +847,20 @@
 			{/each}
 		</div>
 	</div>
+	{#if activeDrag}
+		{@const ghostFeedback = feedback.get(activeDrag.char)}
+		<span
+			class="keyboard-preview__key keyboard-preview__drag-ghost"
+			class:keyboard-preview__key--chiral={ghostFeedback?.kind === 'chiral'}
+			class:keyboard-preview__key--magic={ghostFeedback?.kind === 'magic'}
+			class:keyboard-preview__key--repeat={ghostFeedback?.kind === 'repeat'}
+			class:keyboard-preview__key--active={Boolean(ghostFeedback?.active)}
+			style={`left: ${activeDrag.clientX}px; top: ${activeDrag.clientY}px;`}
+			aria-hidden="true"
+		>
+			{@render keyContent({ char: activeDrag.char, slot: activeDrag.slot }, ghostFeedback)}
+		</span>
+	{/if}
 </div>
 
 <style>
@@ -688,5 +1117,72 @@
 	.keyboard-preview__key--chiral {
 		--magic-key: var(--chiral-key);
 		--magic-key-fg: var(--chiral-key-fg);
+	}
+
+	.keyboard-preview__key--draggable {
+		cursor: grab;
+		user-select: none;
+		touch-action: none;
+	}
+
+	.keyboard-preview__key--dragging {
+		opacity: 0.35;
+		cursor: grabbing;
+	}
+
+	.keyboard-preview__key--drop-target {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+	}
+
+	.keyboard-preview__key--highlighted-slot {
+		border-color: var(--accent);
+		box-shadow:
+			0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent),
+			0 0 0.65rem color-mix(in srgb, var(--accent) 32%, transparent);
+		z-index: 3;
+	}
+
+	.keyboard-preview__key--modified::before {
+		content: '';
+		position: absolute;
+		top: 0.25rem;
+		right: 0.25rem;
+		width: 0.32rem;
+		height: 0.32rem;
+		border-radius: 9999px;
+		background: var(--accent);
+		box-shadow: 0 0 0 1px var(--bg-primary);
+		pointer-events: none;
+	}
+
+	.keyboard-preview__key-placeholder--drop-ready {
+		border: 1px dashed color-mix(in srgb, var(--border) 75%, var(--text-secondary));
+		border-radius: 0.5rem;
+	}
+
+	.keyboard-preview__key-placeholder--drop-target {
+		border: 1.5px solid var(--accent);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+
+	.keyboard-preview__key-placeholder--highlighted-slot {
+		border: 1.5px solid var(--accent);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--accent) 18%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+	}
+
+	.keyboard-preview__drag-ghost {
+		position: fixed;
+		z-index: 40;
+		width: var(--preview-key-size);
+		height: var(--preview-key-size);
+		transform: translate(-50%, -50%) scale(1.06);
+		pointer-events: none;
+		box-shadow:
+			0 0 0 2px color-mix(in srgb, var(--accent) 65%, transparent),
+			0 0.5rem 1.25rem color-mix(in srgb, black 28%, transparent);
 	}
 </style>

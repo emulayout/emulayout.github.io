@@ -38,6 +38,8 @@
 		layout: LayoutData;
 		geometry?: KeyboardGeometry;
 		rows: DisplayCell[][];
+		/** Pre-computed topology preview rows (e.g. with temporary practice key swaps applied). */
+		previewRows?: DisplayCell[][];
 		feedback?: LayoutKeyboardFeedback;
 		swapPaths?: readonly LayoutKeyboardSwapPath[];
 		highlightedKeys?: readonly string[];
@@ -72,12 +74,21 @@
 		onWidthChange?: (width: number | null) => void;
 		/** Opens input-layout topology settings when clicking a crossed-out ISO/ANSI mismatch key. */
 		onConfigureTopologyMismatch?: () => void;
+		/** Enables dragging keycaps between slots to swap or move keys in practice mode. */
+		onSwapKeys?: (fromSlot: string, toSlot: string) => void;
+		/** Slots currently holding a different key than the base layout. */
+		modifiedSlots?: ReadonlySet<string>;
+		/** Slots highlighted from hovering or focusing an item in the Modifications list. */
+		highlightedSlots?: ReadonlySet<string>;
+		anglemodActive?: boolean;
+		anglemodSlots?: readonly string[];
 	}
 
 	const {
 		layout,
 		geometry = uiPrefs.keyboardGeometry,
 		rows,
+		previewRows,
 		feedback,
 		swapPaths = [],
 		highlightedKeys = [],
@@ -102,7 +113,12 @@
 		aside,
 		mappings,
 		onWidthChange,
-		onConfigureTopologyMismatch
+		onConfigureTopologyMismatch,
+		onSwapKeys,
+		modifiedSlots,
+		highlightedSlots,
+		anglemodActive = false,
+		anglemodSlots = []
 	}: Props = $props();
 
 	let workspaceElement: HTMLDivElement | undefined = $state();
@@ -136,12 +152,14 @@
 	});
 
 	const previewDisplayRows = $derived(
-		topologyPreviewRows(
-			layout,
-			rows,
-			keyboardInputTopology(keyboardInputStore.config),
-			keyboardInputStore.config.missingKeyPolicy
-		) ?? fillPreviewKeyboardRows(rows)
+		previewRows ??
+			topologyPreviewRows(
+				layout,
+				rows,
+				keyboardInputTopology(keyboardInputStore.config),
+				keyboardInputStore.config.missingKeyPolicy
+			) ??
+			fillPreviewKeyboardRows(rows)
 	);
 	const minDisplayColumn = $derived(
 		Math.min(0, ...previewDisplayRows.flat().map((cell) => cell.displayColumn ?? 0))
@@ -265,6 +283,11 @@
 									{showFingerAssignments}
 									horizontalAlignment="start"
 									{onConfigureTopologyMismatch}
+									{onSwapKeys}
+									{modifiedSlots}
+									{highlightedSlots}
+									{anglemodActive}
+									{anglemodSlots}
 								/>
 							{/if}
 						</div>

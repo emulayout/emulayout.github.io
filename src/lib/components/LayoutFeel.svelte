@@ -93,6 +93,8 @@
 		/** Smaller prompt, field, and stats for the layout-creator Edit workspace. */
 		compact?: boolean;
 		geometry?: KeyboardGeometry;
+		anglemodActive?: boolean;
+		anglemodSlots?: readonly string[];
 	}
 
 	const {
@@ -116,7 +118,9 @@
 		showKeyboardMappings = false,
 		onWorkspaceWidthChange,
 		compact = false,
-		geometry
+		geometry,
+		anglemodActive = false,
+		anglemodSlots = []
 	}: Props = $props();
 
 	const customPracticeText = $derived(practiceLesson?.customText ?? null);
@@ -837,6 +841,8 @@
 			mappings={keyboardMappings}
 			onWidthChange={onWorkspaceWidthChange}
 			onConfigureTopologyMismatch={() => inputConfigControl?.openModal('#keyboard-input-topology')}
+			{anglemodActive}
+			{anglemodSlots}
 		>
 			{#snippet header()}
 				<div class="layout-feel-header-lead">

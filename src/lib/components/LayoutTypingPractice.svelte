@@ -14,7 +14,13 @@
 	import type { KeyboardWidthTerms } from '$lib/keyboardInputConfig';
 	import type { LayoutData } from '$lib/layout';
 	import type { KeyboardGeometry } from '$lib/keyboardGeometry';
-	import type { DisplayCell } from '$lib/layoutDisplay';
+	import {
+		displaySlotForAnglemodLogicalSlot,
+		fillPreviewKeyboardRows,
+		getAnglemodBottomRowSlots,
+		logicalSlotForAnglemodDisplaySlot,
+		type DisplayCell
+	} from '$lib/layoutDisplay';
 	import { keyboardInputTopology } from '$lib/keyboardInputConfig';
 	import { topologyPreviewRows } from '$lib/keyboardTopology';
 	import {
@@ -79,6 +85,16 @@
 	import { buildTypingPracticeAdaptiveGroupIndexes } from '$lib/typingPracticeAdaptiveGroups';
 	import { attachFittedTypingPracticeFont } from '$lib/fitTextToWidth';
 	import { trackGoatCounterEvent } from '$lib/goatcounter';
+	import {
+		applyPracticeKeySwaps,
+		collectPreviewSlotChars,
+		EMPTY_PRACTICE_KEY_MODIFICATIONS,
+		revertPracticeKeyModification,
+		swapPracticeKeySlots,
+		type PracticeKeyModification,
+		type PracticeKeyModificationsUrlState,
+		type PracticeKeySlotOrigins
+	} from '$lib/typingPracticeKeySwaps';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 
 	const PRACTICE_LEVELS: readonly SegmentedOption<TypingPracticeLevel>[] = [
@@ -121,6 +137,13 @@
 		/** Smaller prompt, field, and stats for the layout-creator Edit workspace. */
 		compact?: boolean;
 		geometry?: KeyboardGeometry;
+		/** Un-anglemodded display rows when Anglemod rotation is active on top of practice swaps. */
+		baseRows?: DisplayCell[][];
+		anglemodActive?: boolean;
+		/** Temporary practice-only slot swaps keyed by modified current slot -> original slot. */
+		practiceKeyOrigins?: PracticeKeySlotOrigins;
+		practiceKeyModificationsDisabled?: boolean;
+		onPracticeKeyModificationsChange?: (state: PracticeKeyModificationsUrlState) => void;
 	}
 
 	const {
@@ -128,6 +151,8 @@
 		level,
 		onLevelChange,
 		rows,
+		baseRows,
+		anglemodActive = false,
 		keyMaps,
 		inputProfile: fullInputProfile,
 		disabledMappingIds = [],
@@ -147,21 +172,87 @@
 		showKeyboardMappings = false,
 		onWorkspaceWidthChange,
 		compact = false,
-		geometry
+		geometry,
+		practiceKeyOrigins,
+		practiceKeyModificationsDisabled = false,
+		onPracticeKeyModificationsChange
 	}: Props = $props();
 
 	const restrictedLevel = $derived(level !== '5');
 	let inputConfigControl = $state<KeyboardInputConfigControl | undefined>(undefined);
+	let testAreaRef = $state<LayoutTestArea | undefined>(undefined);
 	const levelMap = $derived(uiPrefs.typingPracticeLevelMap);
 	const inputProfile = $derived(restrictedLevel ? undefined : fullInputProfile);
-	const previewRows = $derived(
-		topologyPreviewRows(
-			layout,
-			rows,
-			keyboardInputTopology(keyboardInputStore.config),
-			keyboardInputStore.config.missingKeyPolicy
-		) ?? rows
+	const inputTopology = $derived(keyboardInputTopology(keyboardInputStore.config));
+	const missingKeyPolicy = $derived(keyboardInputStore.config.missingKeyPolicy ?? 'preserve');
+	const unanglemoddedRows = $derived(baseRows ?? rows);
+	const anglemodSlots = $derived(getAnglemodBottomRowSlots(unanglemoddedRows));
+	const activeAnglemodSlots = $derived(anglemodActive ? anglemodSlots : []);
+	const basePreviewRows = $derived(
+		topologyPreviewRows(layout, unanglemoddedRows, inputTopology, missingKeyPolicy) ??
+			fillPreviewKeyboardRows(unanglemoddedRows)
 	);
+	const baseCharBySlot = $derived(collectPreviewSlotChars(basePreviewRows));
+	const savedOrigins = $derived(keyboard ? {} : (practiceKeyOrigins ?? {}));
+	const modificationsDisabled = $derived(
+		!keyboard && practiceKeyModificationsDisabled && Object.keys(savedOrigins).length > 0
+	);
+	const savedSwaps = $derived(
+		applyPracticeKeySwaps({
+			layout,
+			basePreviewRows,
+			keyMaps,
+			origins: savedOrigins,
+			inputTopology,
+			missingKeyPolicy,
+			anglemodSlots: activeAnglemodSlots
+		})
+	);
+	const activeSwaps = $derived(
+		modificationsDisabled
+			? applyPracticeKeySwaps({
+					layout,
+					basePreviewRows,
+					keyMaps,
+					origins: {},
+					inputTopology,
+					missingKeyPolicy,
+					anglemodSlots: activeAnglemodSlots
+				})
+			: savedSwaps
+	);
+	const effectiveLayout = $derived(activeSwaps.layout);
+	const previewRows = $derived(activeSwaps.previewRows);
+	const effectiveKeyMaps = $derived(activeSwaps.keyMaps);
+	const modifiedSlots = $derived(activeSwaps.modifiedSlots);
+	const practiceModifications = $derived(savedSwaps.modifications);
+	let hoveredModificationId = $state<string | null>(null);
+	const highlightedModifiedSlots = $derived.by(() => {
+		if (!hoveredModificationId) return new Set<string>();
+		const hovered = practiceModifications.find((mod) => mod.id === hoveredModificationId);
+		if (!hovered) return new Set<string>();
+		return new Set(
+			hovered.slots.map((logicalSlot) =>
+				activeAnglemodSlots.length > 0
+					? displaySlotForAnglemodLogicalSlot(logicalSlot, activeAnglemodSlots)
+					: logicalSlot
+			)
+		);
+	});
+	const modificationsHeadingId = $derived(
+		`typing-practice-modifications-${layout.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+	);
+	$effect(() => {
+		if (
+			!keyboard &&
+			keyboardInputStore.hydrated &&
+			uiPrefs.hydrated &&
+			savedSwaps.hasInvalidOrigins &&
+			onPracticeKeyModificationsChange
+		) {
+			untrack(() => onPracticeKeyModificationsChange(EMPTY_PRACTICE_KEY_MODIFICATIONS));
+		}
+	});
 	const enabledCharacters = $derived.by(() => {
 		if (!restrictedLevel) return new Set<string>();
 		return new Set(
@@ -198,15 +289,15 @@
 	const wordPoolStatus = $derived(sharedLesson.wordPoolStatus);
 	const displayOptions = $derived(uiPrefs.typingPracticeDisplayOptions);
 	const simulateThumbKeys = $derived(
-		!restrictedLevel && layout.hasThumbKeys && displayOptions.simulateThumbKeys
+		!restrictedLevel && effectiveLayout.hasThumbKeys && displayOptions.simulateThumbKeys
 	);
 	const reachableTargetCharacters = $derived(
-		collectReachableTargetCharacters(keyMaps, layout, keyboardInputStore.config, {
+		collectReachableTargetCharacters(effectiveKeyMaps, effectiveLayout, keyboardInputStore.config, {
 			simulateThumbKeys
 		})
 	);
 	const unreachableKeys = $derived([
-		...unreachableTargetLayoutKeys(layout, reachableTargetCharacters)
+		...unreachableTargetLayoutKeys(effectiveLayout, reachableTargetCharacters)
 	]);
 	const unreachableKeySet = $derived(new Set(unreachableKeys));
 	const unreachableKeysSignature = $derived(unreachableKeysKey(unreachableKeys));
@@ -236,9 +327,9 @@
 	const currentTimeMilliseconds = $derived(sharedLesson.currentTimeMilliseconds);
 
 	const hasSpecialKeys = $derived(
-		layout.hasMagicKey ||
-			layout.hasAdaptiveSwap ||
-			layout.hasRepeatKey ||
+		effectiveLayout.hasMagicKey ||
+			effectiveLayout.hasAdaptiveSwap ||
+			effectiveLayout.hasRepeatKey ||
 			Boolean(
 				inputProfile?.chiralKeys ||
 				inputProfile?.magicKeys ||
@@ -258,14 +349,14 @@
 	);
 	const showSpecialMappings = $derived(hasSpecialMappings && displayOptions.showSpecialKeys);
 	const practiceKeyMaps = $derived(
-		withKeyboardInputConfig(keyMaps, layout, keyboardInputStore.config, {
+		withKeyboardInputConfig(effectiveKeyMaps, effectiveLayout, keyboardInputStore.config, {
 			includeThumbKeys: !simulateThumbKeys
 		})
 	);
 	const showPracticeWorkspace = $derived(Boolean(customPracticeText) || wordPoolStatus === 'ready');
 	const thumbKeys = $derived([
-		...layout.thumbKeysByHand.l.map(({ key }) => key),
-		...layout.thumbKeysByHand.r.map(({ key }) => key)
+		...effectiveLayout.thumbKeysByHand.l.map(({ key }) => key),
+		...effectiveLayout.thumbKeysByHand.r.map(({ key }) => key)
 	]);
 	const practiceComplete = $derived(
 		session.totalWordCount > 0 && session.completedWordCount === session.totalWordCount
@@ -344,7 +435,7 @@
 	const validNextPracticeKeys = $derived(
 		resolveNextTypingPracticeKeys(
 			session,
-			Object.keys(layout.keys).filter(
+			Object.keys(effectiveLayout.keys).filter(
 				(key) => !unreachableKeySet.has(key) && (!restrictedLevel || enabledCharacters.has(key))
 			),
 			inputProfile,
@@ -586,6 +677,41 @@
 		}
 		return resolveLayoutInput(inputProfile, history, inputText, new Set(disabledMappingIds));
 	}
+
+	function handleSwapPracticeKeys(fromSlot: string, toSlot: string) {
+		if (!onPracticeKeyModificationsChange) return;
+		const fromLogical = logicalSlotForAnglemodDisplaySlot(fromSlot, activeAnglemodSlots);
+		const toLogical = logicalSlotForAnglemodDisplaySlot(toSlot, activeAnglemodSlots);
+		onPracticeKeyModificationsChange({
+			origins: swapPracticeKeySlots(savedOrigins, fromLogical, toLogical, baseCharBySlot),
+			disabled: false
+		});
+		testAreaRef?.focus();
+	}
+
+	function togglePracticeModificationsDisabled() {
+		onPracticeKeyModificationsChange?.({
+			origins: savedOrigins,
+			disabled: !modificationsDisabled
+		});
+	}
+
+	function revertPracticeModification(modification: PracticeKeyModification) {
+		hoveredModificationId = null;
+		const nextOrigins = revertPracticeKeyModification(savedOrigins, modification, baseCharBySlot);
+		onPracticeKeyModificationsChange?.(
+			Object.keys(nextOrigins).length === 0
+				? EMPTY_PRACTICE_KEY_MODIFICATIONS
+				: { origins: nextOrigins, disabled: modificationsDisabled }
+		);
+		testAreaRef?.focus();
+	}
+
+	function resetPracticeModifications() {
+		hoveredModificationId = null;
+		onPracticeKeyModificationsChange?.(EMPTY_PRACTICE_KEY_MODIFICATIONS);
+		testAreaRef?.focus();
+	}
 </script>
 
 <div
@@ -719,6 +845,7 @@
 
 			<div class="typing-practice-input" class:typing-practice-input--monkeytype={monkeytypeStyle}>
 				<LayoutTestArea
+					bind:this={testAreaRef}
 					keyMaps={practiceKeyMaps}
 					{inputProfile}
 					{disabledMappingIds}
@@ -767,11 +894,104 @@
 		</div>
 	{/if}
 
+	{#snippet practiceBelow()}
+		{#if keyboardBelow}
+			{@render keyboardBelow()}
+		{/if}
+		{#if !keyboard && practiceModifications.length > 0}
+			<section
+				class="typing-practice-modifications"
+				class:typing-practice-modifications--disabled={modificationsDisabled}
+				aria-labelledby={modificationsHeadingId}
+				data-practice-modifications
+				data-practice-modifications-disabled={modificationsDisabled ? 'true' : undefined}
+			>
+				<div class="typing-practice-modifications__header">
+					<h3 id={modificationsHeadingId} class="typing-practice-modifications__title">
+						Modifications
+					</h3>
+					<div class="typing-practice-modifications__actions">
+						<button
+							type="button"
+							class="filter-reset-button typing-practice-modifications__toggle"
+							class:typing-practice-modifications__toggle--enable={modificationsDisabled}
+							onclick={togglePracticeModificationsDisabled}
+						>
+							{modificationsDisabled ? 'Enable' : 'Disable'}
+						</button>
+						<button
+							type="button"
+							class="filter-reset-button typing-practice-modifications__reset"
+							onclick={resetPracticeModifications}
+						>
+							Reset
+						</button>
+					</div>
+				</div>
+				<ul class="typing-practice-modifications__list">
+					{#each practiceModifications as mod (mod.id)}
+						<li
+							class="typing-practice-modifications__item"
+							aria-label={mod.ariaLabel}
+							onmouseenter={() => (hoveredModificationId = mod.id)}
+							onmouseleave={() => {
+								if (hoveredModificationId === mod.id) hoveredModificationId = null;
+							}}
+							onfocusin={() => (hoveredModificationId = mod.id)}
+							onfocusout={(event) => {
+								if (
+									!event.currentTarget.contains(event.relatedTarget as Node | null) &&
+									hoveredModificationId === mod.id
+								) {
+									hoveredModificationId = null;
+								}
+							}}
+						>
+							{#if mod.kind === 'swap'}
+								<span class="typing-practice-modifications__content">
+									<kbd>{mod.keys[0]}</kbd>
+									<span class="typing-practice-modifications__op" aria-hidden="true">↔</span>
+									<kbd>{mod.keys[1]}</kbd>
+								</span>
+							{:else}
+								<span class="typing-practice-modifications__content">
+									<kbd>{mod.key}</kbd>
+									<span class="typing-practice-modifications__text">moved to</span>
+									{#if mod.targetKey}
+										<span class="typing-practice-modifications__target">
+											<kbd>{mod.targetKey}</kbd><span class="typing-practice-modifications__text"
+												>'s spot</span
+											>
+										</span>
+									{:else}
+										<span class="typing-practice-modifications__slot">{mod.targetSlotLabel}</span>
+									{/if}
+								</span>
+							{/if}
+							<button
+								type="button"
+								class="typing-practice-modifications__remove"
+								aria-label={`Revert ${mod.ariaLabel}`}
+								title="Revert"
+								onclick={() => revertPracticeModification(mod)}
+							>
+								×
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	{/snippet}
+
 	{#if showPracticeWorkspace || keyboard}
 		<LayoutKeyboardWorkspace
-			{layout}
+			layout={effectiveLayout}
 			{geometry}
-			{rows}
+			rows={unanglemoddedRows}
+			{previewRows}
+			{anglemodActive}
+			{anglemodSlots}
 			feedback={keyboardFeedback}
 			swapPaths={keyboardSwapPaths}
 			highlightedKeys={nextPracticeKeys}
@@ -788,10 +1008,17 @@
 			{keyboardLead}
 			{keyboardWidthTerms}
 			aside={keyboardAside}
-			belowKeyboard={keyboardBelow}
+			belowKeyboard={keyboardBelow || (!keyboard && practiceModifications.length > 0)
+				? practiceBelow
+				: undefined}
 			mappings={keyboardMappings}
 			onWidthChange={onWorkspaceWidthChange}
 			onConfigureTopologyMismatch={() => inputConfigControl?.openModal('#keyboard-input-topology')}
+			onSwapKeys={!keyboard && !modificationsDisabled && onPracticeKeyModificationsChange
+				? handleSwapPracticeKeys
+				: undefined}
+			modifiedSlots={!keyboard ? modifiedSlots : undefined}
+			highlightedSlots={!keyboard ? highlightedModifiedSlots : undefined}
 		>
 			{#snippet header()}
 				<div class="typing-practice-header-lead">
@@ -858,7 +1085,7 @@
 					onCheckedChange={(checked) =>
 						uiPrefs.setTypingPracticeDisplayOption('colorHomeKeys', checked)}
 				/>
-				{#if layout.hasThumbKeys && !restrictedLevel}
+				{#if effectiveLayout.hasThumbKeys && !restrictedLevel}
 					<div class="typing-practice-simulate-thumbs-option" data-simulate-thumb-keys-option>
 						<ToggleSwitch
 							checked={displayOptions.simulateThumbKeys}
@@ -946,7 +1173,7 @@
 		initialLevel={level === '5' ? '1' : level}
 		rows={previewRows}
 		geometry={geometry ?? uiPrefs.keyboardGeometry}
-		thumbKeysByHand={layout.thumbKeysByHand}
+		thumbKeysByHand={effectiveLayout.thumbKeysByHand}
 		{wordPool}
 		unreachableKeys={unreachableKeySet}
 		onClose={() => (levelsModalOpen = false)}
@@ -1419,5 +1646,146 @@
 
 	.typing-practice--compact .typing-practice-status__credit {
 		font-size: 0.625rem;
+	}
+
+	.typing-practice-modifications {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		padding: 0.55rem 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 0.625rem;
+		background: color-mix(in srgb, var(--bg-secondary) 82%, var(--bg-primary));
+		min-width: 0;
+	}
+
+	.typing-practice-modifications__header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-width: 0;
+	}
+
+	.typing-practice-modifications__title {
+		margin: 0;
+		color: var(--text-secondary);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		line-height: 1.25rem;
+	}
+
+	.typing-practice-modifications__actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		flex-shrink: 0;
+	}
+
+	.typing-practice-modifications--disabled .typing-practice-modifications__list {
+		opacity: 0.55;
+	}
+
+	.typing-practice-modifications--disabled .typing-practice-modifications__item kbd {
+		border-style: dashed;
+	}
+
+	.typing-practice-modifications__list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 0.5rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		min-width: 0;
+	}
+
+	.typing-practice-modifications__item {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.2rem 0.25rem 0.2rem 0.45rem;
+		border: 1px solid var(--border);
+		border-radius: 0.45rem;
+		background: var(--bg-primary);
+		color: var(--text-primary);
+		font-size: 0.8125rem;
+		line-height: 1.3;
+		transition: border-color 0.12s ease;
+	}
+
+	.typing-practice-modifications__item:hover,
+	.typing-practice-modifications__item:focus-within {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+	}
+
+	.typing-practice-modifications__content {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.28rem;
+	}
+
+	.typing-practice-modifications__target {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.08rem;
+	}
+
+	.typing-practice-modifications__item kbd {
+		display: inline-flex;
+		min-width: 1.35rem;
+		min-height: 1.35rem;
+		align-items: center;
+		justify-content: center;
+		padding: 0.08rem 0.3rem;
+		border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+		border-radius: 0.3rem;
+		background: color-mix(in srgb, var(--bg-secondary) 45%, var(--bg-primary));
+		color: var(--text-primary);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.typing-practice-modifications__op,
+	.typing-practice-modifications__text {
+		color: var(--text-secondary);
+		font-size: 0.75rem;
+	}
+
+	.typing-practice-modifications__slot {
+		color: var(--text-secondary);
+		font-size: 0.75rem;
+		font-weight: 500;
+	}
+
+	.typing-practice-modifications__remove {
+		display: inline-flex;
+		width: 1.25rem;
+		height: 1.25rem;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		border-radius: 0.3rem;
+		background: transparent;
+		color: var(--text-secondary);
+		font-size: 0.95rem;
+		line-height: 1;
+		cursor: pointer;
+		transition:
+			background-color 0.12s ease,
+			color 0.12s ease;
+	}
+
+	.typing-practice-modifications__remove:hover {
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		color: var(--text-primary);
+	}
+
+	.typing-practice-modifications__remove:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
 	}
 </style>

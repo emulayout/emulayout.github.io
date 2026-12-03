@@ -62,6 +62,22 @@ and calculation logic outside the renderer.
   Creator Edit and Preview keep the show-page prompt, input, and score scale, matching catalog
   layout detail pages. Edit replaces the presentation keyboard with the key editor and editable
   Magic/Adaptive panels; it does not shrink practice chrome.
+- Outside Creator Edit mode, keys on the practice keyboard can be dragged and dropped between slots
+  to test small layout changes (swapping keys, chaining multi-key cycles, or moving keys into empty
+  row slots, including moving ISO mismatch keys onto ANSI slots). These temporary modifications
+  update the practice keyboard and practice input resolution without altering the persistent side
+  panel layout card. When any slot differs from the base layout, a **Modifications** section appears
+  directly beneath the keyboard and above the practice options, listing direct swaps (`a ↔ b`) and
+  plain-language move phrases for multi-key changes or empty-slot moves (`e moved to o's spot`).
+  Hovering or focusing a modification highlights the corresponding slots on the keyboard, and each
+  item has an individual revert (`×`) button alongside shared **Disable** / **Enable** and
+  **Reset** controls. Swaps are stored in un-anglemodded slot coordinates so Anglemod rotates those
+  rearranged bottom-row keys as a physical layer without mutating the recorded key modifications. On
+  layout detail pages, active
+  modifications, their disabled state (`mods`, `modsOff=1`), and Anglemod (`anglemod=1`) persist in
+  the URL so the view is linkable and refreshable. Toggling Anglemod animates the bottom-row key
+  arcing over the shifting keys when enabled and arcing underneath them back to the start when
+  disabled. Entering Creator Edit mode clears temporary practice modifications.
 - The input receives focus when Typing practice mounts. Quick Find explicitly hands focus to the
   input after navigating to a layout, including detail-to-detail navigation where the practice
   component is reused instead of remounted. For a random lesson, Escape replaces the lesson with a
@@ -273,7 +289,8 @@ The successful-space path is intentionally ordered:
   `src/lib/typingPracticeLesson.ts`, `src/lib/typingPracticeLesson.svelte.ts`
 - Vendored source vocabularies: `static/languages/english1k.json`,
   `static/languages/english10k.json`
-- Practice rendering and interaction: `src/lib/components/LayoutTypingPractice.svelte`
+- Practice rendering and interaction: `src/lib/components/LayoutTypingPractice.svelte`,
+  `src/lib/typingPracticeKeySwaps.ts`
 - Results shrink-to-fit sizing: `src/lib/fitTextToWidth.ts`
 - Creator tabs and Edit practice workspace: `src/lib/components/LayoutCreator.svelte`,
   `src/lib/components/LayoutExpandedView.svelte`

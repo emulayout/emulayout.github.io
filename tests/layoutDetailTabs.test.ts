@@ -52,6 +52,56 @@ describe('layoutDetailPageHref', () => {
 			})
 		).toBe('/layouts/lela?tab=practice&special=0&words=10');
 	});
+
+	test('carries practice key modifications and disabled flag in detail hrefs', () => {
+		const origins = { '1,0': '2,4', '2,4': '1,0' };
+		expect(
+			layoutDetailPageHrefWithLessonOverrides(
+				'/layouts/QWERTY',
+				'practice',
+				{},
+				{ origins, disabled: false }
+			)
+		).toBe('/layouts/QWERTY?tab=practice&mods=1.0-2.4');
+		expect(
+			layoutDetailPageHrefWithLessonOverrides(
+				'/layouts/QWERTY',
+				'stats',
+				{ customText: 'ab' },
+				{ origins, disabled: true }
+			)
+		).toBe('/layouts/QWERTY?tab=stats&text=ab&mods=1.0-2.4&modsOff=1');
+		expect(
+			layoutDetailPageHrefWithLessonOverrides(
+				'/layouts/QWERTY',
+				'practice',
+				{},
+				{ origins: {}, disabled: true }
+			)
+		).toBe('/layouts/QWERTY?tab=practice');
+	});
+
+	test('carries anglemod=1 in detail hrefs only when active', () => {
+		const origins = { '2,0': '2,1', '2,1': '2,0' };
+		expect(
+			layoutDetailPageHrefWithLessonOverrides(
+				'/layouts/QWERTY',
+				'practice',
+				{ customText: 'zx' },
+				{ origins, disabled: false },
+				true
+			)
+		).toBe('/layouts/QWERTY?tab=practice&text=zx&mods=2.0-2.1&anglemod=1');
+		expect(
+			layoutDetailPageHrefWithLessonOverrides(
+				'/layouts/QWERTY',
+				'practice',
+				{ customText: 'zx' },
+				{ origins, disabled: false },
+				false
+			)
+		).toBe('/layouts/QWERTY?tab=practice&text=zx&mods=2.0-2.1');
+	});
 });
 
 describe('parseCreatorDetailSection', () => {

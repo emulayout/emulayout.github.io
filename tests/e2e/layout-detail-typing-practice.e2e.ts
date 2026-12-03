@@ -1417,3 +1417,343 @@ test('practice lesson settings remain available on levels 1–4 with custom text
 	await expect(panel.locator('.typing-practice-copy--monkeytype')).toHaveCount(0);
 	await expect(panel.locator('[data-practice-word]')).toHaveCount(4);
 });
+
+test('drags keys to swap them in practice mode, shows Modifications with Reset, and leaves side card unchanged', async ({
+	page
+}) => {
+	await page.goto('/layouts/QWERTY?text=ab');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const practiceInput = panel.getByRole('textbox', { name: 'Typing practice input' });
+	const previewKeyboard = panel.getByLabel('QWERTY keyboard preview');
+	const sideCardRows = page.locator('.detail-side .layout-display');
+	const initialSideCardText = await sideCardRows.innerText();
+
+	const modifications = panel.getByRole('region', { name: 'Modifications' });
+	await expect(modifications).toHaveCount(0);
+
+	const aKey = previewKeyboard.locator('[data-key-char="a"]');
+	const bKey = previewKeyboard.locator('[data-key-char="b"]');
+	await panel.getByRole('switch', { name: 'Highlight next key' }).click();
+	await expect(aKey).toHaveAttribute('data-key-next', 'true');
+
+	await aKey.dragTo(bKey);
+
+	// Side panel card remains unchanged.
+	await expect(sideCardRows).toHaveText(initialSideCardText);
+
+	// Slots now hold swapped letters and mark both slots modified.
+	const swappedSlotA = previewKeyboard.locator('[data-key-slot="1,0"]');
+	const swappedSlotB = previewKeyboard.locator('[data-key-slot="2,4"]');
+	await expect(swappedSlotA).toHaveAttribute('data-key-char', 'b');
+	await expect(swappedSlotB).toHaveAttribute('data-key-char', 'a');
+	await expect(swappedSlotB).toHaveAttribute('data-key-next', 'true');
+	await expect(swappedSlotA).toHaveAttribute('data-key-modified', 'true');
+	await expect(swappedSlotB).toHaveAttribute('data-key-modified', 'true');
+
+	// Modifications section sits under the keyboard and above the options.
+	await expect(modifications).toBeVisible();
+	const swapItem = modifications.getByRole('listitem', { name: 'a swapped with b' });
+	await expect(swapItem).toBeVisible();
+
+	// Hovering a modification highlights its corresponding keys on the keyboard.
+	await swapItem.hover();
+	await expect(swappedSlotA).toHaveAttribute('data-key-mod-highlighted', 'true');
+	await expect(swappedSlotB).toHaveAttribute('data-key-mod-highlighted', 'true');
+	await page.mouse.move(0, 0);
+	await expect(previewKeyboard.locator('[data-key-mod-highlighted="true"]')).toHaveCount(0);
+
+	const [keysBox, modBox, optionsBox] = await Promise.all([
+		panel.locator('.layout-keyboard-workspace-keys').boundingBox(),
+		modifications.boundingBox(),
+		panel.getByRole('group', { name: 'Keyboard options' }).boundingBox()
+	]);
+	expect(modBox!.y).toBeGreaterThanOrEqual(keysBox!.y + keysBox!.height - 1);
+	expect(optionsBox!.y).toBeGreaterThanOrEqual(modBox!.y + modBox!.height - 1);
+
+	// Practice input uses the swapped positions: pressing 'b' types 'a', pressing 'a' types 'b'.
+	await expect(practiceInput).toBeFocused();
+	await practiceInput.press('b');
+	await practiceInput.press('a');
+	await expect(panel.getByLabel('Typing practice results')).toContainText('Accuracy: 100.00%');
+
+	// Reset clears modifications, restores original slots, and returns focus to input.
+	await modifications.getByRole('button', { name: 'Reset', exact: true }).click();
+	await expect(modifications).toHaveCount(0);
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-char',
+		'b'
+	);
+	await expect(practiceInput).toBeFocused();
+});
+
+test('practice drag-and-drop and Modifications are disabled in Creator Edit mode', async ({
+	page
+}) => {
+	await page.goto('/create?edit=1&text=ab');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	await expect(panel.getByRole('region', { name: 'Modifications' })).toHaveCount(0);
+	await expect(panel.locator('[data-drop-slot]')).toHaveCount(0);
+});
+
+test('toggles Disable/Enable next to Reset and persists modifications in the URL across reload and tabs', async ({
+	page
+}) => {
+	await page.goto('/layouts/QWERTY?text=ab');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const practiceInput = panel.getByRole('textbox', { name: 'Typing practice input' });
+	const previewKeyboard = panel.getByLabel('QWERTY keyboard preview');
+	const aKey = previewKeyboard.locator('[data-key-char="a"]');
+	const bKey = previewKeyboard.locator('[data-key-char="b"]');
+
+	await aKey.dragTo(bKey);
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=ab&mods=1.0-2.4');
+
+	// Reloading preserves active modifications from the URL.
+	await page.reload();
+	const modifications = panel.getByRole('region', { name: 'Modifications' });
+	await expect(modifications).toBeVisible();
+	await expect(modifications.getByRole('listitem', { name: 'a swapped with b' })).toBeVisible();
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'b'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+
+	// Disable pauses the modifications while keeping them listed, updates the URL, and restores base typing.
+	const disableButton = modifications.getByRole('button', { name: 'Disable', exact: true });
+	await expect(disableButton).toBeVisible();
+	await disableButton.click();
+
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=ab&mods=1.0-2.4&modsOff=1');
+	await expect(modifications).toHaveAttribute('data-practice-modifications-disabled', 'true');
+	const enableButton = modifications.getByRole('button', { name: 'Enable', exact: true });
+	await expect(enableButton).toBeVisible();
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-char',
+		'b'
+	);
+	await expect(panel.locator('[data-drop-slot]')).toHaveCount(0);
+
+	// Reloading preserves the disabled state.
+	await page.reload();
+	await expect(modifications).toHaveAttribute('data-practice-modifications-disabled', 'true');
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+	await practiceInput.press('a');
+	await expect(practiceInput).toHaveValue('a');
+	await page.keyboard.press('Escape');
+
+	// Enabling restores the swap and clears modsOff from the URL.
+	await modifications.getByRole('button', { name: 'Enable', exact: true }).click();
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=ab&mods=1.0-2.4');
+	await expect(modifications).not.toHaveAttribute('data-practice-modifications-disabled');
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'b'
+	);
+
+	// Switching tabs retains mods in the URL and restores them on return.
+	await page.getByRole('tab', { name: 'Stats' }).click();
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=stats&text=ab&mods=1.0-2.4');
+	await page.getByRole('tab', { name: 'Typing practice' }).click();
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=ab&mods=1.0-2.4');
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'b'
+	);
+
+	// Typing now uses the re-enabled swap, and Reset removes mods from the URL.
+	await modifications.getByRole('button', { name: 'Reset', exact: true }).click();
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=ab');
+	await expect(modifications).toHaveCount(0);
+	await expect(practiceInput).toBeFocused();
+});
+
+test('composes Anglemod on top of practice swaps, persists anglemod=1 in URL, and animates on toggle', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.goto('/layouts/QWERTY?text=zx');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const previewKeyboard = panel.getByLabel('QWERTY keyboard preview');
+	const anglemodButton = page
+		.locator('.detail-side')
+		.getByRole('button', { name: 'Anglemod', exact: true });
+
+	// Swap z (2,0) and x (2,1) first.
+	await previewKeyboard
+		.locator('[data-key-slot="2,0"]')
+		.dragTo(previewKeyboard.locator('[data-key-slot="2,1"]'));
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=zx&mods=2.0-2.1');
+
+	const modifications = panel.getByRole('region', { name: 'Modifications' });
+	await expect(modifications.getByRole('listitem', { name: 'z swapped with x' })).toBeVisible();
+
+	// Toggle Anglemod ON: bottom-left rotates x z c v b -> z c v b x while keeping Modifications invariant.
+	await anglemodButton.click();
+	await expect(page).toHaveURL('/layouts/QWERTY?tab=practice&text=zx&mods=2.0-2.1&anglemod=1');
+	await expect(anglemodButton).toHaveAttribute('aria-pressed', 'true');
+
+	// Verify WAAPI animations start on the 5 bottom-left keys and 2,4 arcs upward (over).
+	const enableAnimations = await previewKeyboard.evaluate((el) => {
+		const count = ['2,0', '2,1', '2,2', '2,3', '2,4'].reduce((acc, slot) => {
+			const key = el.querySelector(`[data-key-slot="${slot}"]`);
+			return acc + (key ? key.getAnimations().length : 0);
+		}, 0);
+		const arcKey = el.querySelector('[data-key-slot="2,4"]');
+		const arcAnim = arcKey?.getAnimations()[0];
+		const effect = arcAnim?.effect as KeyframeEffect | null | undefined;
+		const midFrame = effect?.getKeyframes?.().find((frame) => frame.offset === 0.55);
+		const transform = typeof midFrame?.transform === 'string' ? midFrame.transform : '';
+		const match = /translate\([^,]+,\s*([-\d.]+)px\)/.exec(transform);
+		return {
+			count,
+			midY: match ? Number(match[1]) : null
+		};
+	});
+	expect(enableAnimations.count).toBeGreaterThanOrEqual(5);
+	expect(enableAnimations.midY).not.toBeNull();
+	expect(enableAnimations.midY!).toBeLessThan(0);
+
+	await expect(previewKeyboard.locator('[data-key-slot="2,0"]')).toHaveAttribute(
+		'data-key-char',
+		'z'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,1"]')).toHaveAttribute(
+		'data-key-char',
+		'c'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-char',
+		'x'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,0"]')).toHaveAttribute(
+		'data-key-modified',
+		'true'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-modified',
+		'true'
+	);
+	await expect(modifications.getByRole('listitem', { name: 'z swapped with x' })).toBeVisible();
+
+	// Reload preserves both mods and anglemod=1.
+	await page.reload();
+	await expect(anglemodButton).toHaveAttribute('aria-pressed', 'true');
+	await expect(previewKeyboard.locator('[data-key-slot="2,0"]')).toHaveAttribute(
+		'data-key-char',
+		'z'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-char',
+		'x'
+	);
+	await expect(modifications.getByRole('listitem', { name: 'z swapped with x' })).toBeVisible();
+
+	// Swap displayed z (at 2,0, logical 2,1) onto a (at 1,0) while Anglemod is active, then turn Anglemod OFF.
+	await previewKeyboard
+		.locator('[data-key-slot="2,0"]')
+		.dragTo(previewKeyboard.locator('[data-key-slot="1,0"]'));
+	await expect(modifications.getByRole('listitem', { name: "a moved to x's spot" })).toBeVisible();
+	await expect(modifications.getByRole('listitem', { name: "x moved to z's spot" })).toBeVisible();
+	const zToAItem = modifications.getByRole('listitem', { name: "z moved to a's spot" });
+	await expect(zToAItem).toBeVisible();
+
+	// Hovering a modification while Anglemod is active highlights the rotated display slots.
+	await zToAItem.hover();
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-mod-highlighted',
+		'true'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,4"]')).toHaveAttribute(
+		'data-key-mod-highlighted',
+		'true'
+	);
+	await page.mouse.move(0, 0);
+
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'z'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,0"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+
+	await anglemodButton.click();
+	await expect(anglemodButton).toHaveAttribute('aria-pressed', 'false');
+	await expect(page).not.toHaveURL(/anglemod=1/);
+
+	// Verify WAAPI animations start on all 5 keys and 2,0 arcs downward underneath 2,1.
+	const disableAnimations = await previewKeyboard.evaluate((el) => {
+		const count = ['2,0', '2,1', '2,2', '2,3', '2,4'].reduce((acc, slot) => {
+			const key = el.querySelector(`[data-key-slot="${slot}"]`);
+			return acc + (key ? key.getAnimations().length : 0);
+		}, 0);
+		const returnKey = el.querySelector<HTMLElement>('[data-key-slot="2,0"]');
+		const slideKey = el.querySelector<HTMLElement>('[data-key-slot="2,1"]');
+		const arcAnim = returnKey?.getAnimations()[0];
+		const effect = arcAnim?.effect as KeyframeEffect | null | undefined;
+		const midFrame = effect?.getKeyframes?.().find((frame) => frame.offset === 0.55);
+		const transform = typeof midFrame?.transform === 'string' ? midFrame.transform : '';
+		const match = /translate\([^,]+,\s*([-\d.]+)px\)/.exec(transform);
+		return {
+			count,
+			midY: match ? Number(match[1]) : null,
+			returnZ: returnKey
+				? Number(getComputedStyle(returnKey).zIndex || returnKey.style.zIndex || 0)
+				: null,
+			slideZ: slideKey
+				? Number(getComputedStyle(slideKey).zIndex || slideKey.style.zIndex || 0)
+				: null
+		};
+	});
+	expect(disableAnimations.count).toBeGreaterThanOrEqual(5);
+	expect(disableAnimations.midY).not.toBeNull();
+	expect(disableAnimations.midY!).toBeGreaterThan(0);
+	expect(disableAnimations.returnZ).not.toBeNull();
+	expect(disableAnimations.slideZ).not.toBeNull();
+	expect(disableAnimations.returnZ!).toBeLessThan(disableAnimations.slideZ!);
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'z'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,0"]')).toHaveAttribute(
+		'data-key-char',
+		'x'
+	);
+	await expect(previewKeyboard.locator('[data-key-slot="2,1"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+	await expect(modifications.getByRole('listitem', { name: "a moved to x's spot" })).toBeVisible();
+	await expect(modifications.getByRole('listitem', { name: "x moved to z's spot" })).toBeVisible();
+	await expect(modifications.getByRole('listitem', { name: "z moved to a's spot" })).toBeVisible();
+
+	// Reverting one step of the 3-key cycle leaves the remaining 2-key swap, and reverting that clears Modifications.
+	await modifications.getByRole('button', { name: "Revert a moved to x's spot" }).click();
+	await expect(modifications.getByRole('listitem', { name: 'z swapped with x' })).toBeVisible();
+	await expect(previewKeyboard.locator('[data-key-slot="1,0"]')).toHaveAttribute(
+		'data-key-char',
+		'a'
+	);
+	await modifications.getByRole('button', { name: 'Revert z swapped with x' }).click();
+	await expect(modifications).toHaveCount(0);
+});

@@ -231,3 +231,37 @@ test('clicking a crossed-out ISO/ANSI mismatch key opens Input layout on Keyboar
 	const qKey = page.locator('.keyboard-preview__key[data-key-char="q"]');
 	await expect(qKey).not.toHaveAttribute('data-key-unreachable');
 });
+
+test('dragging a crossed-out ISO mismatch key to an empty ANSI slot moves it without opening the modal', async ({
+	page
+}) => {
+	await page.goto('/layouts/easy-harlot-iso?tab=practice&text=q');
+
+	const panel = page.getByRole('tabpanel', { name: 'Typing practice' });
+	const practiceInput = panel.getByRole('textbox', { name: 'Typing practice input' });
+	const qButton = page.getByRole('button', {
+		name: 'Configure input layout for unavailable key q'
+	});
+	const emptySlot = panel
+		.locator('[data-keyboard-row="2"] [data-drop-slot]:not([data-key-char])')
+		.first();
+
+	await qButton.dragTo(emptySlot);
+
+	// Dragging must not trigger the Input layout modal.
+	await expect(page.getByRole('dialog', { name: 'Configure input layout' })).toHaveCount(0);
+	await expect(qButton).toHaveCount(0);
+
+	const movedQ = panel.locator('.keyboard-preview__key[data-key-char="q"]');
+	await expect(movedQ).not.toHaveAttribute('data-key-unreachable');
+	await expect(movedQ).toHaveAttribute('data-key-modified', 'true');
+
+	const modifications = panel.getByRole('region', { name: 'Modifications' });
+	await expect(modifications).toBeVisible();
+	await expect(modifications.getByRole('listitem', { name: /q moved to Row 3/ })).toBeVisible();
+
+	await modifications.getByRole('button', { name: 'Reset', exact: true }).click();
+	await expect(modifications).toHaveCount(0);
+	await expect(qButton).toBeVisible();
+	await expect(practiceInput).toBeFocused();
+});

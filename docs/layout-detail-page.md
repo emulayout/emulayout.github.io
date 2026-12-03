@@ -17,7 +17,8 @@ AI implementation context for the dedicated page that replaces the former expand
   names are encoded correctly.
 - Detail URLs are canonical layout paths whose query state is a valid `tab=practice`, `tab=test`,
   `tab=feel`, or `tab=stats` value plus optional Typing-practice/Feel lesson overlays (`text`,
-  `special`, `words`, `remap`, `bank`). Index filters,
+  `special`, `words`, `remap`, `bank`), optional Typing-practice key modifications (`mods` and
+  `modsOff=1`), and optional card `anglemod=1`. Index filters,
   selections, and display state are reset while the detail route is active and cannot rewrite its
   URL. Missing, invalid, or mixed tab state is canonicalized to one valid `tab` value.
 - When a detail page is opened from the catalog, the index URL — including filter, selection, and
@@ -89,8 +90,9 @@ small without weakening app-bar functionality.
   a new creator canvas in Edit with this catalog layout selected as the base.
 - Repeat behavior stays enabled on the detail page and has no detail-page toggle. The summary card
   keeps the catalog-style anglemod action as its only card action. Anglemod changes update the card,
-  typing emulator, and generated Cyanophage and Colemak Camp links; the canonical-name akl.gg
-  link remains unchanged.
+  detail URL (`anglemod=1`), typing emulator, and generated Cyanophage and Colemak Camp links; the
+  canonical-name akl.gg link remains unchanged. Toggling Anglemod animates the bottom-left key arcing
+  over the shifting keys in the workspace preview.
 - The `Typing practice`, `Layout test area`, `Layout feel`, and `Stats` tabs sit at the top of the
   right column and control only that main content. The persistent layout card is not part of any tab
   panel. Selecting a tab replaces the current detail history entry with its canonical query URL, so
