@@ -4,6 +4,7 @@ import {
 	CMINIBROWSER_CMINI_STAT_VALUE_SCALE,
 	encodeCminibrowserCminiStats
 } from '../bin/cminibrowser-cmini-stats.js';
+import { decodeCminiStats, deriveBotStats } from '../src/lib/statsDerivation';
 
 /** stats/v1-style cmini cell for gallium (percentages are percentage points). */
 const GALLIUM_DUMP = {
@@ -59,5 +60,41 @@ describe('AKL stats/v1 cmini encoding', () => {
 	test('rejects incomplete entries', () => {
 		expect(encodeCminibrowserCminiStats({})).toBeNull();
 		expect(encodeCminibrowserCminiStats({ ...GALLIUM_DUMP, alt: 0 })).toBeNull();
+	});
+
+	test('accepts current ordinary cells with red_total instead of red', () => {
+		const compact = encodeCminibrowserCminiStats({
+			...GALLIUM_DUMP,
+			red: undefined,
+			red_total: 2.303078964246024,
+			bad_redirect: 0.22569605937617807
+		});
+		expect(compact).toBeArrayOfSize(CMINIBROWSER_CMINI_STAT_KEYS.length);
+		const stats = deriveBotStats(decodeCminiStats(compact!)!);
+		expect(stats.red).toBeCloseTo(0.0231, 6);
+		expect(stats.badRedirect).toBeCloseTo(0.0023, 4);
+	});
+
+	test('normalizes current Magic totals without counting SFS or bad redirects twice', () => {
+		const compact = encodeCminibrowserCminiStats({
+			...GALLIUM_DUMP,
+			// Opalite's current monkeyracer.rowstag.none cell also carries red.
+			red: 5.747017164900258,
+			red_total: 9.985318590506283,
+			red_and_sfs: 4.238301425606025,
+			bad_redirect: 0.30568301876437026
+		});
+		const stats = deriveBotStats(decodeCminiStats(compact!)!);
+		expect(stats.red).toBeCloseTo(0.0575, 4);
+		expect(stats.badRedirect).toBeCloseTo(0.0031, 4);
+	});
+
+	test('rejects malformed current redirect fields instead of falling back to legacy red', () => {
+		for (const red_total of [null, '2.3', NaN, Infinity]) {
+			expect(encodeCminibrowserCminiStats({ ...GALLIUM_DUMP, red_total })).toBeNull();
+		}
+		expect(
+			encodeCminibrowserCminiStats({ ...GALLIUM_DUMP, red_total: 3, red_and_sfs: null })
+		).toBeNull();
 	});
 });

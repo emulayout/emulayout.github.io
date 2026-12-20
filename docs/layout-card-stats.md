@@ -87,6 +87,11 @@ Do not reuse the normal click-to-focus behavior inside the modal.
 - Highlights metrics are built from the same decoded and derived analyzer stats used by expanded
   detail and comparison views. `LayoutStatsBlockModel.cardMetrics` supplies the card presentation;
   its formatted `lines` remain available to non-card consumers.
+- The cmini sync accepts legacy `red` cells and current `red_total` cells. Current ordinary totals
+  exclude same-finger redirects; Magic cells expose an inclusive total plus `red_and_sfs`, which
+  the adapter subtracts. It also subtracts `bad_redirect` before compact encoding because the
+  existing decoder adds that subset back for the displayed non-SFS Redirect metric. Published
+  compact arrays and frontend decoding keep the same format.
 - A sort owned by another analyzer may require that analyzer's compact stats even though its tab is
   not currently displayed. The injected final cell should appear once that source data is
   available.

@@ -56,7 +56,6 @@ export const CMINIBROWSER_CMINI_SCALAR_FIELDS = [
 	['roll_out', 'roll-out'],
 	['oneh_in', 'oneh-in'],
 	['oneh_out', 'oneh-out'],
-	['red', 'redirect'],
 	['bad_redirect', 'bad-redirect'],
 	['sfs_red', 'dsfb-red'],
 	['sfs_alt', 'dsfb-alt'],
@@ -97,6 +96,21 @@ export function encodeCminibrowserCminiStats(entry) {
 		const value = /** @type {Record<string, unknown>} */ (entry)[dumpKey];
 		if (!isFiniteNumber(value)) return null;
 		byKey[botKey] = value;
+	}
+
+	const raw = /** @type {Record<string, unknown>} */ (entry);
+	if (raw.red_total !== undefined) {
+		if (!isFiniteNumber(raw.red_total)) return null;
+		// Current ordinary cells publish the non-SFS total. Magic cells additionally
+		// publish red_and_sfs, included in red_total. The compact decoder adds
+		// bad-redirect back, so store only the remaining non-SFS redirects here.
+		const sameFinger = raw.red_and_sfs === undefined ? 0 : raw.red_and_sfs;
+		if (!isFiniteNumber(sameFinger)) return null;
+		byKey.redirect = Math.max(0, raw.red_total - sameFinger - byKey['bad-redirect']);
+	} else {
+		// Older stats/v1 objects can coexist with refreshed cells in the cache.
+		if (!isFiniteNumber(raw.red)) return null;
+		byKey.redirect = raw.red;
 	}
 
 	// Alternation must be present and positive — same validity gate as local sync.
