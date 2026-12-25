@@ -120,14 +120,36 @@ export async function loadMemeFilterExclusions(options) {
 	const result = await ensureAklStatsLayouts(layouts, {
 		offline,
 		force,
-		deferCacheWrite: true
+		deferCacheWrite: true,
+		projectObject: (object) => ({
+			schema: object.schema,
+			id: object.id,
+			deleted: object.deleted,
+			stats_version: object.stats_version,
+			db_seq: object.db_seq,
+			layout_rev: object.layout_rev,
+			layout: { name: object.layout?.name ?? '', complete: object.layout?.complete },
+			cmini: {
+				[`${corpus}.rowstag.none`]: {
+					fspeed: (() => {
+						const cell = getAklStatsCell(object, 'cmini', `${corpus}.rowstag.none`);
+						return isRecord(cell) ? cell.fspeed : undefined;
+					})()
+				}
+			},
+			mana2: {}
+		})
 	});
-	assertStatsCatalogCoverage(
-		'akl.gg stats/v1 meme-filter inputs',
-		result.objects.size,
-		layouts.length
-	);
-	await result.commitCache();
+	try {
+		assertStatsCatalogCoverage(
+			'akl.gg stats/v1 meme-filter inputs',
+			result.objects.size,
+			layouts.length
+		);
+		await result.commitCache();
+	} finally {
+		await result.discardCache();
+	}
 	const excluded = deriveMemeFilterExclusions(layouts, result.objects, corpus, cutoff);
 	return {
 		corpus,

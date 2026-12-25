@@ -83,10 +83,15 @@ describe('akl.gg stats/v1 cache', () => {
 
 		const online = await ensureAklStatsLayouts(
 			[{ id: 'layout-1', name: 'Example', layoutRev: 3 }],
-			{ cacheDir, fetchImpl }
+			{
+				cacheDir,
+				fetchImpl,
+				projectObject: (object) => ({ ...object, cmini: {}, mana2: {} })
+			}
 		);
 		expect(online.objects.get('layout-1')?.layout_rev).toBe(3);
 		expect(online.downloaded).toBe(1);
+		expect(online.objects.get('layout-1')?.cmini).toEqual({});
 		expect(requested).toEqual([
 			AKL_STATS_CURRENT_URL,
 			'https://data.example/layouts/layout-1.json'
@@ -98,6 +103,7 @@ describe('akl.gg stats/v1 cache', () => {
 		);
 		expect(offline.objects.has('layout-1')).toBe(true);
 		expect(offline.downloaded).toBe(0);
+		expect(offline.objects.get('layout-1')?.cmini).toEqual(layout().cmini);
 	});
 
 	test('does not publish stats from a different layout revision', async () => {

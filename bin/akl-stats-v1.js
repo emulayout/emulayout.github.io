@@ -5,8 +5,9 @@
  * stats objects, which keeps generated catalog and analyzer artifacts aligned.
  */
 
-import { access, mkdir, readFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { writeFileAtomically } from './sync-shared.js';
 
 export const AKL_STATS_CURRENT_URL = 'https://data.akl.gg/stats/v1/current.json';
@@ -275,6 +276,7 @@ async function forEachConcurrent(values, concurrency, work) {
  *   fetchImpl?: typeof fetch,
  *   timeoutMs?: number,
  *   cacheDir?: string,
+ *   projectObject?: (object: AklStatsLayout) => AklStatsLayout,
  *   concurrency?: number
  * }} [options]
  */
@@ -298,8 +300,13 @@ export async function ensureAklStatsLayouts(layouts, options = {}) {
 
 	/** @type {Map<string, AklStatsLayout>} */
 	const objects = new Map();
-	/** @type {Array<{ path: string, body: string }>} */
+	/** @type {Array<{ path: string, stagedPath: string }>} */
 	const pendingWrites = [];
+	/** @type {Promise<string> | undefined} */
+	let stagingDir;
+	const staging = () => (stagingDir ??= mkdtemp(join(tmpdir(), 'emulayout-stats-')));
+	/** @param {AklStatsLayout} object */
+	const retain = (object) => (options.projectObject ? options.projectObject(object) : object);
 	let downloaded = 0;
 	let failed = 0;
 	await forEachConcurrent(layouts, resolved.concurrency, async (candidate) => {
@@ -313,11 +320,11 @@ export async function ensureAklStatsLayouts(layouts, options = {}) {
 			cached.stats_version === current.stats_version &&
 			cached.layout_rev === candidate.layoutRev;
 		if (cachedMatches && !resolved.force) {
-			objects.set(candidate.id, cached);
+			objects.set(candidate.id, retain(cached));
 			return;
 		}
 		if (resolved.offline) {
-			if (cachedMatches) objects.set(candidate.id, cached);
+			if (cachedMatches) objects.set(candidate.id, retain(cached));
 			else failed++;
 			return;
 		}
@@ -336,15 +343,17 @@ export async function ensureAklStatsLayouts(layouts, options = {}) {
 			if (object.id !== candidate.id || object.stats_version !== current.stats_version) {
 				throw new Error(`${candidate.name}: stats object identity/version mismatch`);
 			}
-			pendingWrites.push({ path: objectPath, body: `${JSON.stringify(object)}\n` });
+			const stagedPath = join(await staging(), `${encodedId}.json`);
+			await writeFileAtomically(stagedPath, `${JSON.stringify(object)}\n`);
+			pendingWrites.push({ path: objectPath, stagedPath });
 			downloaded++;
 			if (object.deleted === false && object.layout_rev === candidate.layoutRev) {
-				objects.set(candidate.id, object);
+				objects.set(candidate.id, retain(object));
 			} else {
 				failed++;
 			}
 		} catch {
-			if (cachedMatches) objects.set(candidate.id, cached);
+			if (cachedMatches) objects.set(candidate.id, retain(cached));
 			else failed++;
 		}
 	});
@@ -357,9 +366,13 @@ export async function ensureAklStatsLayouts(layouts, options = {}) {
 		if (pendingWrites.length > 0) {
 			await mkdir(dirname(pendingWrites[0].path), { recursive: true });
 			await forEachConcurrent(pendingWrites, resolved.concurrency, async (entry) => {
-				await writeFileAtomically(entry.path, entry.body);
+				await writeFileAtomically(entry.path, await readFile(entry.stagedPath));
 			});
 		}
+		await discardCache();
+	};
+	const discardCache = async () => {
+		if (stagingDir) await rm(await stagingDir, { recursive: true, force: true });
 	};
 
 	if (!resolved.deferCacheWrite) {
@@ -376,7 +389,8 @@ export async function ensureAklStatsLayouts(layouts, options = {}) {
 		missing: failed,
 		updated: downloaded > 0,
 		fromCache: currentResult.fromCache,
-		commitCache
+		commitCache,
+		discardCache
 	};
 }
 
